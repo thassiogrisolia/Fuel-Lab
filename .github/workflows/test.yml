@@ -1,0 +1,21 @@
+name: Verificar Fuel Lab
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir cadastro, duplicidade e PDF com dados fictícios
+        run: |
+          node --check app.js
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          python3 -m http.server 8080 --bind 127.0.0.1 >/dev/null 2>&1 &
+          node .github/test.cjs

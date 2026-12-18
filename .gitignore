@@ -1,0 +1,9 @@
+*.pdf
+*.xml
+*.pfx
+*.pem
+.env*
+Fuel-Lab-v0.1.html
+Fuel-Lab-privado*.json
+private/
+node_modules/
