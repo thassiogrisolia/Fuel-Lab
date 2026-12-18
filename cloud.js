@@ -35,7 +35,7 @@ export function subscribe(uid,change,fail){
  verify(uid);
  return onSnapshot(records(uid),{includeMetadataChanges:true},snap=>{
   if(auth.currentUser?.uid!==uid)return;
-  change(snap.docs.map(row),snap.metadata.fromCache);
+  if(!snap.metadata.hasPendingWrites)change(snap.docs.map(row),snap.metadata.fromCache);
  },fail);
 }
 export async function list(uid){verify(uid);const s=await getDocsFromServer(records(uid));verify(uid);return s.docs.map(row)}
@@ -86,7 +86,7 @@ export async function save(uid,r,mode='new'){
  if(mode==='edit'&&(!old.exists()||old.data().rev!==r._revision))throw Error('Outro dispositivo revisou este registro. Feche e abra a versão atual antes de salvar.');
  const files={};for(const kind of kinds)if(r[kind])files[kind]=await putFile(uid,r.key,kind,r[kind],old.data()?.files?.[kind]);
  if(!files.doc||!files.photo)throw Error('DANFE e comprovante são obrigatórios.');
- const data={};for(const k of fields)data[k]=r[k]??(k==='fiscalKm'?null:'');
+ const data={};for(const k of fields)data[k]=k==='fiscalKm'?(r[k]||null):(r[k]??'');
  // Transaction protects unique NF-e, revision and sequence across devices.
  return runTransaction(db,async tx=>{
   verify(uid);const current=await tx.get(ref);
