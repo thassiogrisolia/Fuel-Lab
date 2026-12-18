@@ -29,3 +29,19 @@ jobs:
         run: npm install --no-save --package-lock=false firebase@11.10.0 @firebase/rules-unit-testing@4.0.1 firebase-tools@latest
       - name: Verify rules with local emulator
         run: npx -y firebase-tools@latest emulators:exec --only firestore --project demo-fuel-lab "node test/cloud-rules.test.mjs"
+  live-mobile-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify live project denies unauthenticated reads
+        run: node test/live-deny.test.mjs
+      - name: Install Chromium for synthetic mobile test
+        run: |
+          npm install --no-save --package-lock=false playwright@latest
+          npx playwright install --with-deps chromium
+      - name: Mobile smoke test with synthetic records only
+        run: node test/ui-smoke.test.mjs
