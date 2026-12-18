@@ -1,7 +1,7 @@
 name: Verificar Fuel Lab
 on:
   push:
-    branches: [main]
+    branches: [main, release-1.4]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,9 +13,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Conferir cadastro, duplicidade e PDF com dados fictícios
+      - name: Conferir leitura, duplicidade e PDFs com dados fictícios
         run: |
           node --check app.js
+          node --check scanner.js
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
           python3 -m http.server 8080 --bind 127.0.0.1 >/dev/null 2>&1 &
           node .github/test.cjs

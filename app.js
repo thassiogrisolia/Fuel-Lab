@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id),money=x=>x.toLocaleString('pt-BR',{style
 let db,rows=[],selected,editing,detected='',revision=0;
 const fields={key:'Chave da NF-e (44 dígitos)',station:'Posto',date:'Data',fuel:'Combustível',vehicle:'Placa',driver:'Condutor confirmado',km:'Hodômetro (km)',liters:'Litros no DANFE',price:'Preço por litro (R$)',amount:'Total da NF-e (R$)',ticketLiters:'Litros na Ticket Log',paid:'Valor pago (R$)',fiscalKm:'Km no DANFE (opcional)',fiscalDriver:'Condutor no DANFE (opcional)',fiscalPlate:'Placa no DANFE (opcional)'},numbers=['km','liters','price','amount','ticketLiters','paid','fiscalKm'];
 for(const [k,v] of Object.entries(fields)){
+ if(k==='key')continue;
  let l=document.createElement('label'),i=document.createElement('input');l.textContent=v;i.id=k;i.required=!k.startsWith('fiscal');i.maxLength=120;if(k==='date')i.type='date';if(numbers.includes(k))i.inputMode='decimal';if(k==='key')l.className='full';l.append(i);$('fields').append(l)
 }
 function keyOK(k){if(!/^\d{44}$/.test(k)||k.slice(20,22)!=='55')return false;let s=0;for(let i=42;i>=0;i--)s+=Number(k[i])*(2+(42-i)%8);return (11-s%11)%11%10===Number(k[43])}
@@ -31,9 +32,10 @@ function render(){
  for(let a of found){let b=action(box,id(a)+' · '+date(a.date)+' · '+money(a.paid),()=>{selected=a.key;render()});element('small',a.station+' · '+a.vehicle,b);if(a===r)b.className='active'}
  let h=element('div','',d);h.className='row';element('em',id(r)+' · NF-e '+nf(r)+' · '+date(r.date),h);action(h,'Revisar',()=>openForm(r));element('h2',r.station,d);element('p',r.vehicle+' · '+r.driver,d);element('small',r.fuel+' · '+money(r.price)+'/L',d);
  let t=element('table','',d);for(const [i,a] of [['Campo','DANFE','Ticket Log'],['Volume',num(r.liters)+' L',num(r.ticketLiters)+' L'],['Total',money(r.amount),money(r.paid)],['Km',r.fiscalKm?num(r.fiscalKm):'—',num(r.km)]].entries()){let tr=element('tr','',t);a.forEach(x=>element(i?'td':'th',x,tr))}
- let note=[...issues(r),r.note].filter(Boolean).join('\n');if(note)element('p',note,d).className='notice';element('small',r.key.match(/.{4}/g).join(' '),d);
+ element('small',r.key.match(/.{4}/g).join(' '),d);
  let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(/^data:(application\/pdf|image\/(png|webp|jpeg));base64,/.test(r[k]))action(bar,label,()=>download(blob(r[k]),label+'-'+nf(r)+'.'+blob(r[k]).type.split('/')[1]));
- action(bar,'Gerar PDF',async e=>{let b=e.currentTarget;b.disabled=true;try{await exportPDF(r);msg('PDF gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
+ action(bar,'Consultar NF-e ↗',()=>consult(r.key));let actions=element('div','',d);actions.className='documentActions';action(actions,'Ver resumo',()=>showSummary(r));
+ action(actions,'PDF · DANFE + Ticket Log',async e=>{let b=e.currentTarget;b.disabled=true;try{await exportPDF(r);msg('PDF com DANFE e comprovante gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
 }
 function blob(s){let [head,body]=s.split(',');return new Blob([Uint8Array.from(atob(body),c=>c.charCodeAt(0))],{type:head.slice(5,-7)})}
 function download(b,n){let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
@@ -52,19 +54,20 @@ $('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value
 $('backup').onclick=()=>download(new Blob([JSON.stringify({version:2,rows})],{type:'application/json'}),'Fuel-Lab-privado.json');
 $('search').oninput=render;
 
-function openForm(r){editing=r;detected='';revision++;$('form').reset();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Revise a leitura da NF-e e informe os dados da Ticket Log.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal()}
+function openForm(r){stopCamera();editing=r;detected='';revision++;$('form').reset();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Revise a leitura da NF-e e informe os dados da Ticket Log.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
 $('add').onclick=()=>openForm(null);$('close').onclick=()=>$('dlg').close();
 function parse(text){let find=re=>text.match(re)?.[1]?.trim()||'',m=text.match(/([\d.,]+)\s*(?:L|LT)\s+([\d.,]+)\s+[\d.,]+\s+([\d.,]+)/i);return {key:find(/(?:^|\D)((?:\d\s*){44})(?!\d)/).replace(/\s/g,''),station:find(/IDENTIFICAÇÃO DO EMITENTE (.+?) (?:Av\b|Rua\b|Rod\b|ALAMEDA\b)/i),fuel:find(/\b(ETANOL|GASOLINA|DIESEL)\b/i),date:find(/(\d{2}\/\d{2}\/\d{4})/).split('/').reverse().join('-'),liters:m?.[1],price:m?.[2],amount:m?.[3]}}
 $('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;if(!f)return;$('hint').textContent='Lendo o DANFE…';let pdf;
  try{let lib=await import('./vendor/pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;pdf=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;let a=parse((await (await pdf.getPage(1)).getTextContent()).items.map(x=>x.str).join(' ').replace(/\s+/g,' '));if(rev!==revision)return;if(!keyOK(a.key))throw Error();detected=a.key;
  if(editing&&editing.key!==detected){$('hint').textContent='O DANFE pertence a outra nota. Selecione o documento correto.';return}
+ if(!editing&&$('key').value.trim()&&cleanKey()!==detected){$('hint').textContent='A chave lida difere do DANFE. Confira o arquivo e a chave antes de salvar.';inspectKey();return}
  if(!editing)for(let [k,v] of Object.entries(a))if(v)$(k).value=v;
  $('hint').textContent='Chave identificada. Confira os campos preenchidos e complete os dados faltantes.'
- }catch{if(rev===revision)$('hint').textContent='Leitura automática incompleta. Preencha e confira os dados manualmente.'}finally{if(rev===revision)$('save').disabled=false;pdf?.destroy()}};
+ }catch{if(rev===revision)$('hint').textContent='Leitura automática incompleta. Preencha e confira os dados manualmente.'}finally{if(rev===revision){$('save').disabled=false;inspectKey()}pdf?.destroy()}};
 $('form').onsubmit=async e=>{e.preventDefault();if($('save').disabled)return;$('save').disabled=true;$('err').hidden=true;
  try{let r={...editing,seq:editing?.seq||next(),note:$('note').value.trim()};
  for(let k of Object.keys(fields)){let v=$(k).value.trim();r[k]=!numbers.includes(k)?v:!v?null:Number(/km/i.test(k)?v.replace(/\./g,''):v.includes(',')?v.replace(/\./g,'').replace(',','.'):v)}
- r.key=r.key.replace(/\s/g,'');if(detected&&detected!==r.key)throw Error('A chave difere do DANFE.');if(!editing&&rows.some(x=>x.key===r.key))throw Error('Esta NF-e já está no histórico.');
+ r.key=cleanKey();if(detected&&detected!==r.key)throw Error('A chave difere do DANFE.');if(!editing&&rows.some(x=>x.key===r.key))throw Error('Esta NF-e já está no histórico.');
  for(let k of ['doc','photo'])if($(k).files.length)r[k]=await fileData($(k).files[0]);check(r);let warnings=issues(r);if(warnings.length&&!r.note)throw Error(warnings.join(' ')+' Informe a justificativa.');
  await transaction(s=>editing?s.put(r):s.add(r));selected=r.key;$('search').value='';$('dlg').close();await refresh();msg(id(r)+' salvo neste navegador.')
  }catch(err){$('err').hidden=false;$('err').textContent=err.message}finally{$('save').disabled=false}};
@@ -72,10 +75,44 @@ async function exportPDF(r){
  let out=await PDFLib.PDFDocument.create(),doc=await PDFLib.PDFDocument.load(await blob(r.doc).arrayBuffer());
  for(let p of await out.copyPages(doc,doc.getPageIndices()))out.addPage(p);
  let im=await createImageBitmap(blob(r.photo)),c=document.createElement('canvas');c.width=im.width;c.height=im.height;let ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0);im.close();let pic=await out.embedJpg(c.toDataURL('image/jpeg',.95)),dim=pic.scaleToFit(545,790);out.addPage([595,842]).drawImage(pic,{x:(595-dim.width)/2,y:(842-dim.height)/2,...dim});
- let w=issues(r);if(w.length||r.note){let p=out.addPage([595,842]),font=await out.embedFont('Helvetica'),y=790;
- function line(s,size=12){let t='';function write(){if(y<36)throw Error('Resumo extenso');p.drawText(t,{font,size,x:42,y});y-=size+7;t=''}
- for(let ch of String(s).replace(/[^\x20-\x7e\xa0-\xff]/g,' ')){if(font.widthOfTextAtSize(t+ch,size)>510)write();t+=ch}write()}
- line('FUEL LAB   /   '+id(r),22);line(date(r.date)+'   -   NF-e '+nf(r),15);line(r.station);line(r.vehicle+'   /   '+r.driver+'   /   '+num(r.km)+' km');line(r.fuel+'   /   '+num(r.liters)+' L   /   '+money(r.price)+'/L   /   '+money(r.amount));line('Ticket Log   /   '+num(r.ticketLiters)+' L   /   '+money(r.paid));line('Dados do DANFE',15);line([r.fiscalDriver,r.fiscalPlate,r.fiscalKm&&num(r.fiscalKm)+' km'].filter(Boolean).join('   /   '));line(r.key);line('Conferência',15);w.forEach(x=>line(x));if(r.note)line(r.note)}
  download(new Blob([await out.save()],{type:'application/pdf'}),'Fuel-Lab-'+id(r).slice(1)+'.pdf')
+}
+
+function summaryLines(r){
+ return [
+ ['Abastecimento '+id(r),20],[date(r.date)+'   /   NF-e '+nf(r),14],[r.station,13],
+ ['Veículo e condutor',14],[r.vehicle+'   /   '+r.driver+'   /   '+num(r.km)+' km'],
+ ['DANFE',14],[r.fuel+'   /   '+num(r.liters)+' L   /   '+money(r.price)+'/L   /   '+money(r.amount)],
+ [[r.fiscalDriver,r.fiscalPlate,r.fiscalKm&&num(r.fiscalKm)+' km'].filter(Boolean).join('   /   ')],[r.key.match(/.{4}/g).join(' ')],
+ ['Ticket Log',14],[num(r.ticketLiters)+' L   /   '+money(r.paid)],
+ ['Conferência',14],[issues(r).join('\n')||'Sem divergências nos campos comparados.'],
+ ...(r.note?[['Observações',14],[r.note]]:[])
+ ].filter(([v])=>v)
+}
+let summaryURL='',summaryId=0;
+function clearSummary(){summaryId++;if(summaryURL)URL.revokeObjectURL(summaryURL);summaryURL='';$('savePDF').removeAttribute('href');$('savePDF').hidden=true;$('makePDF').hidden=false;$('makePDF').disabled=false;$('sumStatus').textContent=''}
+$('closeSum').onclick=()=>$('summary').close();$('summary').onclose=clearSummary;
+function showSummary(r){
+ clearSummary();let body=$('summaryBody');body.replaceChildren();let lines=summaryLines(r);
+ for(let [v,size] of lines)element(size?'h3':'p',v,body);
+ $('summary').showModal();$('summary').scrollTop=0;
+ $('makePDF').onclick=async()=>{
+  let ticket=summaryId;$('makePDF').disabled=true;
+  try{
+   let out=await PDFLib.PDFDocument.create(),font=await out.embedFont('Helvetica'),bold=await out.embedFont('Helvetica-Bold'),page,y;
+   function nextPage(){page=out.addPage([595,842]);page.drawText('FUEL LAB   /   RESUMO',{x:42,y:795,size:11,font:bold});y=755}
+   nextPage();
+   for(let [value,size] of lines){
+    let f=size?bold:font;size=size||11;
+    if(size>=14)y-=6;
+    function line(t){if(y<42)nextPage();page.drawText(t,{font:f,size,x:42,y});y-=size+6}
+    for(let paragraph of String(value).split('\n')){
+     let buf='';for(let ch of paragraph.replace(/[^\x20-\x7e\xa0-\xff]/g,' ')){if(f.widthOfTextAtSize(buf+ch,size)>505){line(buf);buf=''}buf+=ch}line(buf)
+    }
+   }
+   let bytes=await out.save();if(ticket!==summaryId)return;
+   summaryURL=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));let a=$('savePDF');a.href=summaryURL;a.download='Fuel-Lab-Resumo-'+id(r).slice(1)+'.pdf';a.hidden=false;$('makePDF').hidden=true;a.focus()
+  }catch{$('sumStatus').textContent='Não foi possível gerar o resumo. Tente novamente.';$('makePDF').disabled=false}
+ }
 }
 start();

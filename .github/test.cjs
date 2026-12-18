@@ -16,9 +16,21 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await input();await p.waitForSelector('#list button');assert.match(await p.innerText('#detail'),/#0001/);
  await input();await p.getByText(/Nenhum registro novo/).waitFor();assert.equal(await p.locator('#list button').count(),1);
  await p.reload();await p.waitForSelector('#list button');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- async function pdf(n){let [dl]=await Promise.all([p.waitForEvent('download'),p.getByText('Gerar PDF').click()]);let data=fs.readFileSync(await dl.path()).toString('base64');assert.equal(await p.evaluate(async s=>(await PDFLib.PDFDocument.load(s)).getPageCount(),data),n)}
- await pdf(3);await p.getByText('Revisar').click();await p.fill('#note','');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});await pdf(2);
+ async function pdf(n,selector='PDF · DANFE + Ticket Log'){let [dl]=await Promise.all([p.waitForEvent('download'),p.getByText(selector,{exact:true}).click()]);let data=fs.readFileSync(await dl.path()).toString('base64');assert.equal(await p.evaluate(async s=>(await PDFLib.PDFDocument.load(s)).getPageCount(),data),n)}
+ await pdf(2);await p.getByText('Ver resumo').click();assert.match(await p.innerText('#summaryBody'),/Teste de resumo/);assert(!await p.isVisible('#savePDF'));await p.click('#makePDF');await pdf(1,'Baixar resumo em PDF');await p.click('#closeSum');await p.getByText('Revisar').click();await p.fill('#note','');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});await pdf(2);
  await p.click('#add');await p.setInputFiles('#doc',{name:'teste.pdf',mimeType:'application/pdf',buffer:Buffer.from(record.doc.split(',')[1],'base64')});await p.waitForSelector('#save:enabled');await p.click('#close');
- console.log('OK: import, duplicate, reload, mobile, edit, PDF 3/2');
+ await p.click('#add');
+ const png=await p.evaluate(k=>{
+  const cv=document.createElement('canvas');cv.width=1180;cv.height=260;const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='black';let x=48;
+  const codes=[105,...k.match(/../g).map(Number)];codes.push(codes.reduce((s,v,i)=>s+(i||1)*v,0)%103,106);
+  for(let code of codes)widths[code].forEach((n,i)=>{if(i%2===0)ctx.fillRect(x,60,4*n,140);x+=4*n});
+  Object.defineProperty(window,'BarcodeDetector',{value:undefined,configurable:true});
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{window.fake=cv.captureStream(12);setTimeout(()=>ctx.fillRect(0,0,1,1),110);return window.fake}});
+  return cv.toDataURL().split(',')[1]
+ },record.key);
+ await p.setInputFiles('#scanPhoto',{name:'nota.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+ await p.waitForSelector('#existing');assert.equal(await p.inputValue('#key'),record.key);assert(await p.isEnabled('#lookup'));
+ await p.fill('#key','123');assert(!await p.isEnabled('#lookup'));await p.click('#camera');await p.waitForSelector('#existing');assert.equal(await p.inputValue('#key'),record.key);assert(await p.evaluate(()=>window.fake.getTracks()[0].readyState==='ended'));
+ await p.click('#existing');await p.waitForSelector('#dlg',{state:'hidden'});console.log('OK: PDF 2 + 1, duplicate, import, reload, camera simulation, photo, mobile, edit');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
