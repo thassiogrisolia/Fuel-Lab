@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),money=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:3}),date=s=>s.split('-').reverse().join('/'),id=r=>'#'+String(r.seq).padStart(4,'0'),nf=r=>Number(r.key.slice(25,34)),msg=s=>$('msg').textContent=s;
-let db,rows=[],selected,editing,detected='',revision=0;
+let rows=[],selected,editing,detected='',revision=0,cloud,activeUid='',connected=false,busy=false,legacyRows=[],unsubscribe=null,epoch=0;
 const fields={key:'Chave da NF-e (44 dígitos)',station:'Posto',date:'Data',fuel:'Combustível',vehicle:'Placa',driver:'Condutor confirmado',km:'Hodômetro (km)',liters:'Litros no DANFE',price:'Preço por litro (R$)',amount:'Total da NF-e (R$)',ticketLiters:'Litros na Ticket Log',paid:'Valor pago (R$)',fiscalKm:'Km no DANFE (opcional)',fiscalDriver:'Condutor no DANFE (opcional)',fiscalPlate:'Placa no DANFE (opcional)'},numbers=['km','liters','price','amount','ticketLiters','paid','fiscalKm'];
 for(const [k,v] of Object.entries(fields)){
  if(k==='key')continue;
@@ -18,24 +18,73 @@ function check(r){
  if(r.note!=null&&typeof r.note!=='string')throw Error('Observação inválida.')
 }
 function issues(r){let w=[];if(Math.abs(r.amount-r.paid)>.009)w.push('Valor pago diferente do DANFE.');if(Math.abs(r.ticketLiters-r.liters)>.00501)w.push('Volume divergente.');if(r.fiscalKm&&r.fiscalKm!==r.km)w.push('Hodômetro divergente.');if(r.fiscalDriver&&r.driver.toUpperCase()!==r.fiscalDriver.toUpperCase())w.push('Condutor divergente.');if(r.fiscalPlate&&r.fiscalPlate.toUpperCase().replace(/\W/g,'')!==r.vehicle.toUpperCase().replace(/\W/g,''))w.push('Placa divergente.');return w}
-function transaction(fn,mode='readwrite'){return new Promise((ok,no)=>{let t=db.transaction('fuel',mode),s=t.objectStore('fuel');t.oncomplete=ok;t.onabort=()=>no(Error('Não foi possível salvar. Verifique o espaço disponível ou recarregue a página.'));try{fn(s)}catch(e){t.abort();no(e)}})}
-async function refresh(){let q;await transaction(s=>q=s.getAll(),'readonly');rows=q.result.sort((a,b)=>b.date.localeCompare(a.date)||b.km-a.km);render()}
-async function start(){try{db=await new Promise((ok,no)=>{let q=indexedDB.open('fuel-lab-v02',1);q.onupgradeneeded=()=>q.result.createObjectStore('fuel',{keyPath:'key'}).createIndex('seq','seq',{unique:true});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});await refresh();for(let k of ['add','first','restore'])$(k).disabled=false}catch{msg('Armazenamento local indisponível. Permita o armazenamento do site e recarregue a página.')}}
+function controls(){
+ const available=!!activeUid&&connected&&!busy;
+ for(const k of ['add','first','restore'])$(k).disabled=!available;if($('revise'))$('revise').disabled=!available;
+ $('backup').disabled=!available||!rows.length;
+ $('syncNow').disabled=!activeUid||busy;
+ $('googleLogin').disabled=busy||!cloud;$('googleLogin').hidden=!!activeUid;
+ $('logout').hidden=!activeUid;$('logout').disabled=busy;
+ const keys=new Set(rows.map(r=>r.key)),pending=legacyRows.filter(r=>!keys.has(r.key)).length;
+ $('migrate').hidden=!activeUid||!legacyRows.length;
+ $('migrate').disabled=!available||!pending;
+ $('migrate').textContent=pending?'Migrar '+pending+' registro(s) deste navegador':'Histórico local já localizado na nuvem';
+ $('localBackup').hidden=!legacyRows.length;$('localBackup').disabled=busy;
+ $('emptyHint').textContent=!activeUid?'Entre com sua conta Google para acessar o histórico privado.':!connected?'Aguarde a confirmação da conexão com o banco.':'Nenhum abastecimento na nuvem. Importe seu histórico anterior ou registre um novo.';
+}
+function state(text){$('authStatus').textContent=text;controls()}
+function setBusy(value){busy=value;controls()}
+function showRows(data){rows=data.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.km-a.km);render()}
+function cloudError(err){return err?.code==='permission-denied'?'Acesso negado. Confira a conta Google e as regras privadas do Firestore.':err?.code==='auth/popup-blocked'?'Permita a janela de login do Google e tente novamente.':err?.code==='auth/popup-closed-by-user'?'Login cancelado.':err?.message||'Falha na conexão.'}
+async function refresh(){
+ const uid=activeUid,e=epoch;if(!uid)return;
+ const data=await cloud.list(uid);if(e!==epoch||uid!==activeUid)return;
+ connected=true;showRows(data);state('Sincronizado com a nuvem');
+}
+async function readLegacy(){
+ // Never change the existing database or delete the original records.
+ const local=await new Promise((ok,no)=>{const q=indexedDB.open('fuel-lab-v02',1);q.onupgradeneeded=()=>q.result.createObjectStore('fuel',{keyPath:'key'}).createIndex('seq','seq',{unique:true});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+ try{return await new Promise((ok,no)=>{const t=local.transaction('fuel','readonly'),q=t.objectStore('fuel').getAll();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);t.onabort=()=>no(t.error)})}finally{local.close()}
+}
+function accountChanged(user){
+ epoch++;const e=epoch;unsubscribe?.();unsubscribe=null;
+ for(const k of ['dlg','summary','viewer'])if($(k).open)$(k).close();
+ activeUid=user?.uid||'';connected=false;busy=false;selected=editing=null;showRows([]);
+ $('accountName').textContent=user?.email||'';
+ state(user?'Conectando ao histórico privado…':'Entre com Google para sincronizar');
+ if(!user)return;
+ try{unsubscribe=cloud.subscribe(user.uid,(data,fromCache)=>{
+  if(e!==epoch)return;
+  if(fromCache){connected=false;state('Aguardando conexão · alterações bloqueadas');return}
+  connected=true;showRows(data);state('Sincronizado com a nuvem');
+ },err=>{if(e===epoch){connected=false;showRows([]);state('Falha na sincronização');msg(cloudError(err))}})}
+ catch(err){state('Falha na conexão');msg(cloudError(err))}
+}
+async function start(){
+ controls();showRows([]);
+ readLegacy().then(data=>{legacyRows=data;controls()}).catch(()=>msg('O armazenamento local antigo não pôde ser lido; não foi alterado.'));
+ try{
+  cloud=await import('./cloud.js?v=1.5.0');controls();await cloud.init(accountChanged);
+ }catch(err){state('Firebase indisponível');msg(cloudError(err))}
+}
+$('googleLogin').onclick=async()=>{if(!cloud||busy)return;setBusy(true);try{await cloud.login()}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
+$('logout').onclick=async()=>{if(busy)return;setBusy(true);try{await cloud.signOut();msg('Sessão encerrada.')}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
+$('syncNow').onclick=async()=>{if(busy||!activeUid)return;setBusy(true);try{await refresh()}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
 function element(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
 function action(parent,label,fn){let b=element('button',label,parent);b.onclick=fn;return b}
 function render(){
- let sum=k=>rows.reduce((n,r)=>n+r[k],0);$('count').textContent=rows.length+' registro(s) neste navegador';$('total').textContent=money(sum('paid'));$('volume').textContent=num(sum('liters'))+' L';$('last').textContent=rows.length?num(rows[0].km)+' km':'—';$('backup').disabled=!rows.length;
+ let sum=k=>rows.reduce((n,r)=>n+r[k],0);$('count').textContent=rows.length+' registro(s) '+(connected?'na nuvem':activeUid?' · conexão pendente':' · entre com Google');$('total').textContent=money(sum('paid'));$('volume').textContent=num(sum('liters'))+' L';$('last').textContent=rows.length?num(rows[0].km)+' km':'—';controls();
  let box=$('list'),d=$('detail');box.replaceChildren();d.replaceChildren();$('empty').hidden=!!rows.length;
  let term=$('search').value.trim().toLowerCase(),found=rows.filter(r=>[id(r),r.station,r.key,nf(r),date(r.date),r.vehicle,r.driver].join(' ').toLowerCase().includes(term));
  if(!found.length){element('p',rows.length?'Nenhum resultado.':'Nenhum registro ainda.',box).className='muted';if(rows.length)element('p','Tente outro posto, data ou placa.',d);return}
  let r=found.find(x=>x.key===selected)||found[0];selected=r.key;
  for(let a of found){let b=action(box,id(a)+' · '+date(a.date)+' · '+money(a.paid),()=>{selected=a.key;render()});element('small',a.station+' · '+a.vehicle,b);if(a===r)b.className='active'}
- let h=element('div','',d);h.className='row';element('em',id(r)+' · NF-e '+nf(r)+' · '+date(r.date),h);action(h,'Revisar',()=>openForm(r));element('h2',r.station,d);element('p',r.vehicle+' · '+r.driver,d);element('small',r.fuel+' · '+money(r.price)+'/L',d);
+ let h=element('div','',d);h.className='row';element('em',id(r)+' · NF-e '+nf(r)+' · '+date(r.date),h);let review=action(h,'Revisar',()=>openForm(r));review.id='revise';review.disabled=!connected||busy;element('h2',r.station,d);element('p',r.vehicle+' · '+r.driver,d);element('small',r.fuel+' · '+money(r.price)+'/L',d);
  let t=element('table','',d);for(const [i,a] of [['Campo','DANFE','Ticket Log'],['Volume',num(r.liters)+' L',num(r.ticketLiters)+' L'],['Total',money(r.amount),money(r.paid)],['Km',r.fiscalKm?num(r.fiscalKm):'—',num(r.km)]].entries()){let tr=element('tr','',t);a.forEach(x=>element(i?'td':'th',x,tr))}
  element('small',r.key.match(/.{4}/g).join(' '),d);
- let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(/^data:(application\/pdf|image\/(png|webp|jpeg));base64,/.test(r[k]))action(bar,label,()=>previewAttachment(r[k],label,nf(r)));
+ let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(r._files?.[k])action(bar,label,async e=>{const btn=e.currentTarget,uid=activeUid;btn.disabled=true;try{const value=await cloud.attachment(uid,r,k);if(uid===activeUid)await previewAttachment(value,label,nf(r))}catch(err){msg(cloudError(err))}finally{btn.disabled=false}});
  action(bar,'Consultar NF-e ↗',()=>consult(r.key));let actions=element('div','',d);actions.className='documentActions';action(actions,'Ver resumo',()=>showSummary(r));
- action(actions,'PDF · DANFE + Ticket Log',async e=>{let b=e.currentTarget;b.disabled=true;try{await exportPDF(r);msg('PDF com DANFE e comprovante gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
+ action(actions,'PDF · DANFE + Ticket Log',async e=>{let b=e.currentTarget;b.disabled=true;try{const uid=activeUid,full=await cloud.hydrate(uid,r);if(uid!==activeUid)return;await exportPDF(full);msg('PDF com DANFE e comprovante gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
 }
 function blob(s){let [head,body]=s.split(',');return new Blob([Uint8Array.from(atob(body),c=>c.charCodeAt(0))],{type:head.slice(5,-7)})}
 function download(b,n){let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
@@ -44,17 +93,38 @@ function unpack(t){if(t.trimStart().startsWith('{')){let a=JSON.parse(t);if(![1,
  let m=/\bseed\s*=\s*\{/.exec(t);if(!m)throw Error('Selecione o HTML original do Fuel Lab v0.1 ou o backup JSON.');let start=m.index+m[0].length-1,depth=0,quoted=false;
  for(let i=start;i<t.length;i++){let c=t[i];if(quoted&&c==='\\'){i++;continue}if(c==='"')quoted=!quoted;if(!quoted){if(c==='{')depth++;if(c==='}'&&--depth===0)return [JSON.parse(t.slice(start,i+1))]}}
  throw Error('Registro inicial incompleto.')}
-function next(){return rows.reduce((a,r)=>Math.max(a,r.seq),0)+1}
-$('restore').onclick=$('first').onclick=()=>$('file').click();
-$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value='';try{let a=unpack(await f.text()),known=new Set(rows.map(r=>r.key)),seq=new Set(rows.map(r=>r.seq)),fresh=[],n=next();
- for(let r of a){check(r);if(known.has(r.key))continue;known.add(r.key);if(!Number.isSafeInteger(r.seq)||r.seq<1||seq.has(r.seq)){while(seq.has(n))n++;r.seq=n++}seq.add(r.seq);fresh.push(r)}
- if(!fresh.length)return msg('Nenhum registro novo. Os dados existentes foram preservados.');
- await transaction(s=>fresh.forEach(r=>s.add(r)));selected=fresh[0].key;$('search').value='';await refresh();msg(fresh.length+' registro(s) importado(s). '+(a.length-fresh.length)+' duplicado(s) ignorado(s).')
- }catch(err){msg('Falha na importação. '+err.message)}};
-$('backup').onclick=()=>download(new Blob([JSON.stringify({version:2,rows})],{type:'application/json'}),'Fuel-Lab-privado.json');
+function cleanBackup(r){const out={...r};delete out._files;delete out._revision;return out}
+function backupData(data,name){download(new Blob([JSON.stringify({version:2,rows:data.map(cleanBackup)})],{type:'application/json'}),name)}
+async function importData(items){
+ if(!connected||busy||!activeUid)return msg('Entre com Google e aguarde a sincronização.');
+ const a=items.slice().sort((x,y)=>(x.seq||0)-(y.seq||0)),uid=activeUid,e=epoch;
+ // Validate all before writing. Each upload is independently acknowledged.
+ for(const r of a)check(r);
+ let added=0,duplicates=0;setBusy(true);
+ try{
+  for(const r of a){
+   if(e!==epoch)throw Error('A sessão mudou.');
+   msg('Sincronizando '+(added+duplicates+1)+' de '+a.length+'…');
+   const result=await cloud.save(uid,r,'import');
+   if(result.duplicate)duplicates++;else{added++;selected=r.key}
+  }
+  $('search').value='';await refresh();
+  msg(added+' registro(s) na nuvem. '+duplicates+' duplicado(s) preservado(s). A cópia local não foi apagada.');
+ }catch(err){msg(added+' registro(s) confirmado(s) antes da interrupção. A origem foi preservada. '+cloudError(err))}
+ finally{if(e===epoch)setBusy(false)}
+}
+$('restore').onclick=$('first').onclick=()=>{if(connected&&!busy)$('file').click()};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{await importData(unpack(await f.text()))}catch(err){msg('Falha na importação. '+cloudError(err))}};
+$('migrate').onclick=()=>{if(!connected||busy)return;const confirmed=confirm('Enviar os registros locais e seus anexos para a sua conta Google? A cópia original ficará intacta.');if(confirmed)importData(legacyRows).catch(err=>msg(cloudError(err)))};
+$('localBackup').onclick=()=>backupData(legacyRows,'Fuel-Lab-local-privado.json');
+$('backup').onclick=async()=>{
+ if(busy||!connected)return;const uid=activeUid,e=epoch;setBusy(true);
+ try{const result=[];for(const r of await cloud.list(uid)){msg('Preparando backup privado…');result.push(await cloud.hydrate(uid,r))}if(e===epoch){backupData(result,'Fuel-Lab-privado.json');msg('Backup completo preparado.')}}
+ catch(err){msg('Não foi possível gerar o backup. '+cloudError(err))}finally{if(e===epoch)setBusy(false)}
+};
 $('search').oninput=render;
 
-function openForm(r){stopCamera();editing=r;detected='';revision++;$('form').reset();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Revise a leitura da NF-e e informe os dados da Ticket Log.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
+async function openForm(r){if(!connected||busy)return;const uid=activeUid,e=epoch;if(r){setBusy(true);try{r=await cloud.hydrate(uid,r)}catch(err){msg(cloudError(err));return}finally{if(e===epoch)setBusy(false)}}if(e!==epoch||!connected)return;stopCamera();editing=r;detected='';revision++;$('form').reset();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Revise a leitura da NF-e e informe os dados da Ticket Log.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
 $('add').onclick=()=>openForm(null);$('close').onclick=()=>$('dlg').close();
 function parse(text){let find=re=>text.match(re)?.[1]?.trim()||'',m=text.match(/([\d.,]+)\s*(?:L|LT)\s+([\d.,]+)\s+[\d.,]+\s+([\d.,]+)/i);return {key:find(/(?:^|\D)((?:\d\s*){44})(?!\d)/).replace(/\s/g,''),station:find(/IDENTIFICAÇÃO DO EMITENTE (.+?) (?:Av\b|Rua\b|Rod\b|ALAMEDA\b)/i),fuel:find(/\b(ETANOL|GASOLINA|DIESEL)\b/i),date:find(/(\d{2}\/\d{2}\/\d{4})/).split('/').reverse().join('-'),liters:m?.[1],price:m?.[2],amount:m?.[3]}}
 $('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;if(!f)return;$('hint').textContent='Lendo o DANFE…';let pdf;
@@ -64,13 +134,13 @@ $('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$
  if(!editing)for(let [k,v] of Object.entries(a))if(v)$(k).value=v;
  $('hint').textContent='Chave identificada. Confira os campos preenchidos e complete os dados faltantes.'
  }catch{if(rev===revision)$('hint').textContent='Leitura automática incompleta. Preencha e confira os dados manualmente.'}finally{if(rev===revision){$('save').disabled=false;inspectKey()}pdf?.destroy()}};
-$('form').onsubmit=async e=>{e.preventDefault();if($('save').disabled)return;$('save').disabled=true;$('err').hidden=true;
- try{let r={...editing,seq:editing?.seq||next(),note:$('note').value.trim()};
+$('form').onsubmit=async e=>{e.preventDefault();if($('save').disabled||busy||!connected)return;$('save').disabled=true;const uid=activeUid,eid=epoch;setBusy(true);$('err').hidden=true;
+ try{let r={...editing,seq:editing?.seq||1,note:$('note').value.trim()};
  for(let k of Object.keys(fields)){let v=$(k).value.trim();r[k]=!numbers.includes(k)?v:!v?null:Number(/km/i.test(k)?v.replace(/\./g,''):v.includes(',')?v.replace(/\./g,'').replace(',','.'):v)}
  r.key=cleanKey();if(detected&&detected!==r.key)throw Error('A chave difere do DANFE.');if(!editing&&rows.some(x=>x.key===r.key))throw Error('Esta NF-e já está no histórico.');
  for(let k of ['doc','photo'])if($(k).files.length)r[k]=await fileData($(k).files[0]);check(r);let warnings=issues(r);if(warnings.length&&!r.note)throw Error(warnings.join(' ')+' Informe a justificativa.');
- await transaction(s=>editing?s.put(r):s.add(r));selected=r.key;$('search').value='';$('dlg').close();await refresh();msg(id(r)+' salvo neste navegador.')
- }catch(err){$('err').hidden=false;$('err').textContent=err.message}finally{$('save').disabled=false}};
+ const saved=await cloud.save(uid,r,editing?'edit':'new');if(eid!==epoch)return;selected=r.key;$('search').value='';$('dlg').close();try{await refresh()}catch(err){msg('Abastecimento confirmado na nuvem; atualize o histórico.');return}msg('#'+String(saved.seq).padStart(4,'0')+' salvo na nuvem.')
+ }catch(err){$('err').hidden=false;$('err').textContent=cloudError(err)}finally{if(eid===epoch){$('save').disabled=false;setBusy(false)}}};
 async function exportPDF(r){
  let out=await PDFLib.PDFDocument.create(),doc=await PDFLib.PDFDocument.load(await blob(r.doc).arrayBuffer());
  for(let p of await out.copyPages(doc,doc.getPageIndices()))out.addPage(p);

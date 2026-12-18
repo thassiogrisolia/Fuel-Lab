@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Model:
+    // settings/owner: email (verified Google email; administered via console only).
+    // users/{uid}/fuel/{key}: {data: fuel metadata, files: doc/photo/optional portal
+    // manifests, rev: positive revision, updatedAt: server timestamp}.
+    // users/{uid}/fuel/{key}/chunks/{kind_hash_index}: immutable string parts
+    // (max 240000 chars). Staging before metadata publication is intentional.
+    // users/{uid}/meta/sequence: {last: positive integer, key: last NF-e}.
+    // The user's UID is implicit in the path and cannot be reassigned.
+    function isAuthenticated() { return request.auth != null; }
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.email == get(/databases/$(database)/documents/settings/owner).data.email;
+    }
+    function uidUnchanged(uid) { return request.auth.uid == uid; }
+    function uidNotModified(uid) { return request.auth.uid == uid; }
+    function exact(m, keys) { return m is map && m.keys().hasAll(keys) && m.keys().hasOnly(keys); }
+    function textBetween(s, low, high) { return s is string && s.size() >= low && s.size() <= high; }
+    function positive(n) { return n is number && n > 0 && n <= 10000000; }
+    function invoice(k) { return k is string && k.matches('^[0-9]{44}$'); }
+    function odometer(n) { return n is int && n > 0 && n <= 999999999; }
+    function validManifest(m) {
+      return exact(m,['hash','count','size']) &&
+        m.hash is string && m.hash.matches('^[a-f0-9]{64}$') &&
+        m.count is int && m.count >= 1 && m.count <= 84 &&
+        m.size is int && m.size >= 1 && m.size <= 20000000 &&
+        m.size > (m.count-1)*240000 && m.size <= m.count*240000;
+    }
+    function validFiles(f) {
+      return f is map && f.keys().hasAll(['doc','photo']) &&
+        f.keys().hasOnly(['doc','photo','portal']) &&
+        validManifest(f.doc) && validManifest(f.photo) &&
+        (!('portal' in f) || validManifest(f.portal));
+    }
+    function validData(d,key) {
+      return exact(d,['key','station','date','fuel','vehicle','driver','km','liters','price','amount',
+                      'ticketLiters','paid','fiscalKm','fiscalDriver','fiscalPlate','note','seq']) &&
+        d.key == key && invoice(key) &&
+        textBetween(d.station,1,300) &&
+        d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        textBetween(d.fuel,1,120) && textBetween(d.vehicle,1,120) &&
+        textBetween(d.driver,1,300) && odometer(d.km) &&
+        positive(d.liters) && positive(d.price) && positive(d.amount) &&
+        positive(d.ticketLiters) && positive(d.paid) &&
+        (d.fiscalKm == null || odometer(d.fiscalKm)) &&
+        textBetween(d.fiscalDriver,0,300) && textBetween(d.fiscalPlate,0,120) &&
+        textBetween(d.note,0,4000) &&
+        d.seq is int && d.seq >= 1 && d.seq <= 100000000;
+    }
+    function validFuel(d,key) {
+      return exact(d,['data','files','rev','updatedAt']) &&
+        validData(d.data,key) && validFiles(d.files) &&
+        d.rev is int && d.rev >= 1 && d.rev <= 100000000 &&
+        d.updatedAt is timestamp && d.updatedAt == request.time;
+    }
+    function validChunk(d,chunkId) {
+      return exact(d,['data']) &&
+        chunkId.matches('^(doc|photo|portal)_[0-9a-f]{64}_[0-9]{1,2}$') &&
+        textBetween(d.data,1,240000);
+    }
+    function validCounter(d) {
+      return exact(d,['last','key']) && d.last is int && d.last >= 1 &&
+        d.last <= 100000000 && invoice(d.key);
+    }
+    function sequenceMatches(uid,key,seq) {
+      let after = getAfter(/databases/$(database)/documents/users/$(uid)/meta/sequence).data;
+      return after.last == seq && after.key == key;
+    }
+    function counterHasNewRecord(uid,d) {
+      return !exists(/databases/$(database)/documents/users/$(uid)/fuel/$(d.key)) &&
+        getAfter(/databases/$(database)/documents/users/$(uid)/fuel/$(d.key)).data.data.seq == d.last;
+    }
+
+    match /settings/{id} { allow read, write: if false; }
+    match /users/{uid}/fuel/{key} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && uidUnchanged(uid) &&
+        validFuel(request.resource.data,key) && request.resource.data.rev == 1 &&
+        sequenceMatches(uid,key,request.resource.data.data.seq);
+      allow update: if isOwner(uid) && uidNotModified(uid) &&
+        validFuel(request.resource.data,key) &&
+        request.resource.data.rev == resource.data.rev+1 &&
+        request.resource.data.data.seq == resource.data.data.seq;
+      allow delete: if false;
+      match /chunks/{chunkId} {
+        allow read: if isOwner(uid) && invoice(key);
+        allow create: if isOwner(uid) && uidUnchanged(uid) && invoice(key) && validChunk(request.resource.data,chunkId);
+        allow update: if isOwner(uid) && uidNotModified(uid) && invoice(key) &&
+          validChunk(request.resource.data,chunkId) && request.resource.data == resource.data;
+        allow delete: if false;
+      }
+    }
+    match /users/{uid}/meta/sequence {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && uidUnchanged(uid) && validCounter(request.resource.data) &&
+        request.resource.data.last == 1 && counterHasNewRecord(uid,request.resource.data);
+      allow update: if isOwner(uid) && uidNotModified(uid) && validCounter(request.resource.data) &&
+        request.resource.data.last == resource.data.last+1 && counterHasNewRecord(uid,request.resource.data);
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
