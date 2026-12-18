@@ -20,7 +20,7 @@ function check(r){
 function issues(r){let w=[];if(Math.abs(r.amount-r.paid)>.009)w.push('Valor pago diferente do DANFE.');if(Math.abs(r.ticketLiters-r.liters)>.00501)w.push('Volume divergente.');if(r.fiscalKm&&r.fiscalKm!==r.km)w.push('Hodômetro divergente.');if(r.fiscalDriver&&r.driver.toUpperCase()!==r.fiscalDriver.toUpperCase())w.push('Condutor divergente.');if(r.fiscalPlate&&r.fiscalPlate.toUpperCase().replace(/\W/g,'')!==r.vehicle.toUpperCase().replace(/\W/g,''))w.push('Placa divergente.');return w}
 function controls(){
  const available=!!activeUid&&connected&&!busy;
- for(const k of ['add','first','restore'])$(k).disabled=!available;
+ for(const k of ['add','first','restore'])$(k).disabled=!available;if($('revise'))$('revise').disabled=!available;
  $('backup').disabled=!available||!rows.length;
  $('syncNow').disabled=!activeUid||busy;
  $('googleLogin').disabled=busy||!cloud;$('googleLogin').hidden=!!activeUid;
@@ -79,7 +79,7 @@ function render(){
  if(!found.length){element('p',rows.length?'Nenhum resultado.':'Nenhum registro ainda.',box).className='muted';if(rows.length)element('p','Tente outro posto, data ou placa.',d);return}
  let r=found.find(x=>x.key===selected)||found[0];selected=r.key;
  for(let a of found){let b=action(box,id(a)+' · '+date(a.date)+' · '+money(a.paid),()=>{selected=a.key;render()});element('small',a.station+' · '+a.vehicle,b);if(a===r)b.className='active'}
- let h=element('div','',d);h.className='row';element('em',id(r)+' · NF-e '+nf(r)+' · '+date(r.date),h);action(h,'Revisar',()=>openForm(r)).disabled=!connected||busy;element('h2',r.station,d);element('p',r.vehicle+' · '+r.driver,d);element('small',r.fuel+' · '+money(r.price)+'/L',d);
+ let h=element('div','',d);h.className='row';element('em',id(r)+' · NF-e '+nf(r)+' · '+date(r.date),h);let review=action(h,'Revisar',()=>openForm(r));review.id='revise';review.disabled=!connected||busy;element('h2',r.station,d);element('p',r.vehicle+' · '+r.driver,d);element('small',r.fuel+' · '+money(r.price)+'/L',d);
  let t=element('table','',d);for(const [i,a] of [['Campo','DANFE','Ticket Log'],['Volume',num(r.liters)+' L',num(r.ticketLiters)+' L'],['Total',money(r.amount),money(r.paid)],['Km',r.fiscalKm?num(r.fiscalKm):'—',num(r.km)]].entries()){let tr=element('tr','',t);a.forEach(x=>element(i?'td':'th',x,tr))}
  element('small',r.key.match(/.{4}/g).join(' '),d);
  let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(r._files?.[k])action(bar,label,async e=>{const btn=e.currentTarget,uid=activeUid;btn.disabled=true;try{const value=await cloud.attachment(uid,r,k);if(uid===activeUid)await previewAttachment(value,label,nf(r))}catch(err){msg(cloudError(err))}finally{btn.disabled=false}});
