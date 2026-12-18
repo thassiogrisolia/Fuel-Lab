@@ -15,7 +15,7 @@ function consult(k){
  const tell=$('dlg').open?scanMessage:msg;
  const manual=()=>{tell('Copie a chave manualmente para consultar no Portal da NF-e.');if($('dlg').open)$('key').select()};
  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(k).then(()=>tell('Chave copiada. Cole no Portal da NF-e.'),manual);else manual();
- window.open('https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=completa&tipoConteudo=XbSeqxE8pl8=','_blank','noopener,noreferrer')
+ window.open('https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g%3D','_blank','noopener,noreferrer')
 }
 $('lookup').onclick=()=>consult(cleanKey());
 // Decode 22 digit pairs in Code 128 C, checking both bar-code and fiscal check digits.

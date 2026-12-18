@@ -33,7 +33,7 @@ function render(){
  let h=element('div','',d);h.className='row';element('em',id(r)+' · NF-e '+nf(r)+' · '+date(r.date),h);action(h,'Revisar',()=>openForm(r));element('h2',r.station,d);element('p',r.vehicle+' · '+r.driver,d);element('small',r.fuel+' · '+money(r.price)+'/L',d);
  let t=element('table','',d);for(const [i,a] of [['Campo','DANFE','Ticket Log'],['Volume',num(r.liters)+' L',num(r.ticketLiters)+' L'],['Total',money(r.amount),money(r.paid)],['Km',r.fiscalKm?num(r.fiscalKm):'—',num(r.km)]].entries()){let tr=element('tr','',t);a.forEach(x=>element(i?'td':'th',x,tr))}
  element('small',r.key.match(/.{4}/g).join(' '),d);
- let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(/^data:(application\/pdf|image\/(png|webp|jpeg));base64,/.test(r[k]))action(bar,label,()=>download(blob(r[k]),label+'-'+nf(r)+'.'+blob(r[k]).type.split('/')[1]));
+ let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(/^data:(application\/pdf|image\/(png|webp|jpeg));base64,/.test(r[k]))action(bar,label,()=>previewAttachment(r[k],label,nf(r)));
  action(bar,'Consultar NF-e ↗',()=>consult(r.key));let actions=element('div','',d);actions.className='documentActions';action(actions,'Ver resumo',()=>showSummary(r));
  action(actions,'PDF · DANFE + Ticket Log',async e=>{let b=e.currentTarget;b.disabled=true;try{await exportPDF(r);msg('PDF com DANFE e comprovante gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
 }
@@ -116,3 +116,65 @@ function showSummary(r){
  }
 }
 start();
+
+async function previewAttachment(data,label,number){
+ const dialog=$('viewer'),sheet=$('sheet'),info=$('pageInfo'),prev=$('prevFile'),next=$('nextFile'),zoom=$('zoomFile');
+ let loading,pdf,closed=false;
+ function controls(page,count){
+  prev.hidden=next.hidden=count<2;
+  prev.disabled=page<=1;next.disabled=page>=count;
+  info.textContent=count>1?'Página '+page+' de '+count:'';
+  zoom.disabled=false;
+ }
+ function fit(){
+  sheet.classList.remove('enlarged');zoom.textContent='Ampliar';sheet.scrollTo(0,0);
+ }
+ function failed(){
+  if(closed)return;
+  sheet.replaceChildren();zoom.disabled=prev.disabled=next.disabled=true;
+  info.textContent='Não foi possível visualizar este arquivo.';
+ }
+ async function display(page){
+  prev.disabled=next.disabled=true;
+  try{
+   const source=await pdf.getPage(page);
+   if(closed)return;
+   const base=source.getViewport({scale:1});
+   const viewport=source.getViewport({scale:Math.min(1800/base.width,3400/base.height)});
+   const canvas=document.createElement('canvas');
+   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+   canvas.setAttribute('aria-label',label+' · página '+page);
+   await source.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+   if(closed)return;
+   sheet.replaceChildren(canvas);fit();controls(page,pdf.numPages);
+   prev.onclick=()=>display(page-1);next.onclick=()=>display(page+1);
+  }catch{failed()}
+ }
+ $('attachmentTitle').textContent=label;
+ $('dismissViewer').onclick=()=>dialog.close();
+ $('saveOriginal').disabled=true;
+ fit();prev.hidden=next.hidden=zoom.disabled=true;info.textContent='Carregando…';
+ zoom.onclick=()=>{zoom.textContent=sheet.classList.toggle('enlarged')?'Ajustar':'Ampliar';sheet.scrollTo(0,0)};
+ dialog.onclose=()=>{
+  closed=true;sheet.replaceChildren();
+  prev.onclick=next.onclick=zoom.onclick=$('saveOriginal').onclick=dialog.onclose=null;
+  loading?.destroy().catch(()=>{});
+ };
+ dialog.showModal();
+ try{
+  const file=blob(data);
+  $('saveOriginal').onclick=()=>download(file,label+'-'+number+'.'+file.type.split('/')[1]);
+  $('saveOriginal').disabled=false;
+  if(file.type.startsWith('image/')){
+   const img=new Image();img.alt=label;img.src=data;await img.decode();
+   if(!closed){sheet.replaceChildren(img);controls(1,1)}
+   return;
+  }
+  const lib=await import('./vendor/pdf.min.mjs'),bytes=await file.arrayBuffer();
+  if(closed)return;
+  lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;
+  loading=lib.getDocument({data:bytes,isEvalSupported:false});
+  pdf=await loading.promise;
+  if(!closed)await display(1);
+ }catch{failed()}
+}

@@ -10,12 +10,24 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  let d=await PDFLib.PDFDocument.create();d.addPage().drawText('Teste');
  let c=document.createElement('canvas');c.width=c.height=40;
  let key='0'.repeat(20)+'55'+'0'.repeat(21);key+=String((11-(5*8+5*7)%11)%11%10);
- return {key,doc:await d.saveAsBase64({dataUri:true}),photo:c.toDataURL(),station:'Exemplo',date:'2026-01-01',driver:'Demo',vehicle:'Teste',price:5,liters:10,amount:50,ticketLiters:10,paid:50,fuel:'Etanol',km:100,note:'Teste de resumo'}
+ return {key,doc:await d.saveAsBase64({dataUri:true}),photo:c.toDataURL(),portal:c.toDataURL("image/jpeg"),station:'Exemplo',date:'2026-01-01',driver:'Demo',vehicle:'Teste',price:5,liters:10,amount:50,ticketLiters:10,paid:50,fuel:'Etanol',km:100,note:'Teste de resumo'}
  });
  let input=()=>p.setInputFiles('#file',{name:'teste.html',mimeType:'text/html',buffer:Buffer.from('const seed='+JSON.stringify(record)+';')});
  await input();await p.waitForSelector('#list button');assert.match(await p.innerText('#detail'),/#0001/);
  await input();await p.getByText(/Nenhum registro novo/).waitFor();assert.equal(await p.locator('#list button').count(),1);
  await p.reload();await p.waitForSelector('#list button');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ let downloads=0;p.on('download',()=>downloads++);
+ for(const [i,label,field,tag] of [[0,'DANFE','doc','canvas'],[1,'Ticket Log','photo','img'],[2,'Consulta oficial','portal','img']]){
+  await p.getByRole('button',{name:label,exact:true}).click();
+  await p.waitForSelector('#sheet '+tag);assert.equal(downloads,i);
+  await p.click('#zoomFile');await p.waitForSelector('#sheet.enlarged');
+  const [file]=await Promise.all([p.waitForEvent('download'),p.click('#saveOriginal')]);
+  assert.equal(fs.readFileSync(await file.path()).toString('base64'),record[field].split(',')[1]);
+  await p.click('#dismissViewer');await p.waitForSelector('#viewer',{state:'hidden'});
+ }
+ await p.evaluate(()=>{window.open=url=>window.destination=url});
+ await p.getByText('Consultar NF-e ↗',{exact:true}).click();
+ assert.equal(await p.evaluate(()=>window.destination),'https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g%3D');
  async function pdf(n,selector='PDF · DANFE + Ticket Log'){let [dl]=await Promise.all([p.waitForEvent('download'),p.getByText(selector,{exact:true}).click()]);let data=fs.readFileSync(await dl.path()).toString('base64');assert.equal(await p.evaluate(async s=>(await PDFLib.PDFDocument.load(s)).getPageCount(),data),n)}
  await pdf(2);await p.getByText('Ver resumo').click();assert.match(await p.innerText('#summaryBody'),/Teste de resumo/);assert(!await p.isVisible('#savePDF'));await p.click('#makePDF');await pdf(1,'Baixar resumo em PDF');await p.click('#closeSum');await p.getByText('Revisar').click();await p.fill('#note','');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});await pdf(2);
  await p.click('#add');await p.setInputFiles('#doc',{name:'teste.pdf',mimeType:'application/pdf',buffer:Buffer.from(record.doc.split(',')[1],'base64')});await p.waitForSelector('#save:enabled');await p.click('#close');
