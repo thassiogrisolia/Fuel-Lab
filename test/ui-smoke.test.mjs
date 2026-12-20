@@ -23,7 +23,8 @@ try{
  assert.equal(await real.locator('#googleLogin').isEnabled(),true);
  await real.close();
 
- const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const page=await context.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const keyPrefix='1'.repeat(20)+'55'+'1'.repeat(21);
  let sum=0;for(let i=42;i>=0;i--)sum+=Number(keyPrefix[i])*(2+(42-i)%8);
@@ -84,5 +85,5 @@ try{
  assert.equal(await page.locator('#add').isEnabled(),false);
  assert.deepEqual(errors,[]);
  console.log('Real Firebase SDK initialization, mobile layout, synthetic local migration, data display, review, summary, remembered session across reload/new tab and persistent logout passed.');
- await page.close();
+ await context.close();
 }finally{await browser.close();await new Promise(r=>server.close(r))}
