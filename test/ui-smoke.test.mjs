@@ -34,9 +34,11 @@ try{
   const q=indexedDB.open('fuel-lab-v02',1);q.onupgradeneeded=()=>q.result.createObjectStore('fuel',{keyPath:'key'}).createIndex('seq','seq',{unique:true});
   q.onsuccess=()=>{const db=q.result,t=db.transaction('fuel','readwrite');t.objectStore('fuel').add(record);t.oncomplete=()=>{db.close();ok()};t.onabort=()=>no(t.error)};q.onerror=()=>no(q.error);
  }),r);
- const fake='let account,listener,records=[]; const listRows=()=>records.map(({doc,photo,portal,...r})=>({...r,_revision:1,_files:{doc:{},photo:{}}})); export async function init(cb){account=cb;cb(null)} export async function login(){account({uid:"test-owner",email:"owner@example.test"})} export async function signOut(){account(null)} export function subscribe(uid,cb){listener=cb;queueMicrotask(()=>cb(listRows(),false));return()=>{listener=null}} export async function list(){return listRows()} export async function save(uid,r,mode){if(records.some(x=>x.key===r.key))return {duplicate:true};records.push({...r,seq:records.length+1});listener?.(listRows(),false);return {seq:records.length}} export async function hydrate(uid,r){return {...records.find(x=>x.key===r.key),_revision:r._revision,_files:r._files}} export async function attachment(uid,r,k){return records.find(x=>x.key===r.key)[k]}';
- await page.route('**/cloud.js?v=1.5.0',route=>route.fulfill({status:200,contentType:'text/javascript',body:fake}));
+ const fake=`let account,listener;const sk='fuel-synthetic-auth',rk='fuel-synthetic-records';const read=()=>JSON.parse(localStorage.getItem(rk)||'[]');const listRows=()=>read().map(({doc,photo,portal,...r})=>({...r,_revision:1,_files:{doc:{},photo:{}}}));export async function init(cb){account=cb;await new Promise(resolve=>window.__fuelTestResume=resolve);cb(JSON.parse(localStorage.getItem(sk)||'null'))}export async function login(){const user={uid:'test-owner',email:'owner@example.test'};localStorage.setItem(sk,JSON.stringify(user));account(user)}export async function signOut(){localStorage.removeItem(sk);account(null)}export function subscribe(uid,cb){listener=cb;queueMicrotask(()=>cb(listRows(),false));return()=>{listener=null}}export async function list(){return listRows()}export async function save(uid,r,mode){const records=read();if(records.some(x=>x.key===r.key))return {duplicate:true};records.push({...r,seq:records.length+1});localStorage.setItem(rk,JSON.stringify(records));listener?.(listRows(),false);return {seq:records.length}}export async function hydrate(uid,r){return {...read().find(x=>x.key===r.key),_revision:r._revision,_files:r._files}}export async function attachment(uid,r,k){return read().find(x=>x.key===r.key)[k]}`;
+ await page.context().route('**/cloud.js?v=1.5.1',route=>route.fulfill({status:200,contentType:'text/javascript',body:fake}));
+ const restore=async p=>{await p.waitForFunction(()=>typeof window.__fuelTestResume==='function');assert.equal(await p.locator('#googleLogin').isVisible(),false);assert.equal(await p.locator('#add').isEnabled(),false);await p.evaluate(()=>window.__fuelTestResume())};
  await page.goto(base+'/');
+ await restore(page);
  await wait(page,'#googleLogin','enabled');
  await wait(page,'#localBackup','visible');
  assert.equal(await page.locator('#add').isEnabled(),false);
@@ -57,11 +59,30 @@ try{
  assert.equal(await page.locator('#station').inputValue(),'Posto Teste');
  await page.locator('#close').click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile horizontal overflow');
+ // Reopen in another page of the same browser profile, then reload.
+ const reopened=await page.context().newPage();
+ reopened.on('pageerror',e=>errors.push(e.message));
+ await reopened.goto(base+'/');
+ await restore(reopened);
+ await wait(reopened,'#authStatus','Sincronizado com a nuvem');
+ assert.equal(await reopened.locator('#googleLogin').isVisible(),false);
+ await wait(reopened,'#count','1 registro(s) na nuvem');
+ await reopened.close();
+ await page.reload();
+ await restore(page);
+ await wait(page,'#authStatus','Sincronizado com a nuvem');
+ assert.equal(await page.locator('#googleLogin').isVisible(),false);
+ await wait(page,'#count','1 registro(s) na nuvem');
  await page.locator('#logout').click();
  await wait(page,'#authStatus','Entre com Google');
  assert.equal(await page.locator('#add').isEnabled(),false);
  assert.equal(await page.locator('#detail').innerText(),'');
+ await page.reload();
+ await restore(page);
+ await wait(page,'#authStatus','Entre com Google');
+ assert.equal(await page.locator('#googleLogin').isVisible(),true);
+ assert.equal(await page.locator('#add').isEnabled(),false);
  assert.deepEqual(errors,[]);
- console.log('Real Firebase SDK initialization, mobile layout, synthetic local migration, data display, review, summary and logout passed.');
+ console.log('Real Firebase SDK initialization, mobile layout, synthetic local migration, data display, review, summary, remembered session across reload/new tab and persistent logout passed.');
  await page.close();
 }finally{await browser.close();await new Promise(r=>server.close(r))}

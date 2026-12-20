@@ -12,8 +12,8 @@
 #sheet.enlarged>*{width:200%;max-height:none}
 #authPanel{padding:12px 0;border-bottom:1px solid #ffffff1c}#authPanel .row{justify-content:flex-start}#authStatus{display:block;color:#ffbd89;font-weight:600}#accountName{display:block;overflow-wrap:anywhere;max-width:100%}#authPanel button{white-space:normal}#migration{justify-content:flex-start;margin:12px 0}#emptyHint{max-width:55ch;margin:0 auto 16px}@media(max-width:740px){#authPanel{align-items:flex-start}#authPanel .row{width:100%}#authPanel button{flex:1 1 auto}#migration button{flex:1 1 100%}}
 </style></head><body><main>
-<header><div class="brand"><img src="icon.svg" width="44" alt=""><strong>FUEL <em>LAB</em></strong><small>v1.5.0</small></div><a href="../AEON-Lab/">← ÆON LAB</a></header>
-<div id="authPanel" class="bar"><div><small role="status" id="authStatus">Conectando ao Firebase…</small><small id="accountName"></small></div><div class="row"><button id="googleLogin" class="primary" disabled>Entrar com Google</button><button id="syncNow" disabled>Sincronizar agora</button><button id="logout" hidden>Sair</button></div></div>
+<header><div class="brand"><img src="icon.svg" width="44" alt=""><strong>FUEL <em>LAB</em></strong><small>v1.5.1</small></div><a href="../AEON-Lab/">← ÆON LAB</a></header>
+<div id="authPanel" class="bar"><div><small role="status" id="authStatus">Restaurando sessão…</small><small id="accountName"></small></div><div class="row"><button id="googleLogin" class="primary" disabled hidden>Entrar com Google</button><button id="syncNow" disabled>Sincronizar agora</button><button id="logout" hidden>Sair</button></div></div>
 <div class="bar"><div><h1>Abastecimentos</h1><small id="count">Histórico privado</small></div><button class="primary" id="add" disabled>＋ Novo abastecimento</button></div>
 <div class="cards"><article><small>Total pago</small><b id="total">—</b></article><article><small>Volume fiscal</small><b id="volume">—</b></article><article><small>Última leitura</small><b id="last">—</b></article></div>
 <p class="notice" role="status" id="msg"></p>
@@ -27,4 +27,4 @@
 <dialog id="summary" aria-labelledby="sumTitle"><div class="row"><h2 id="sumTitle">Resumo do abastecimento</h2><button type="button" id="closeSum" aria-label="Fechar resumo">✕</button></div><div id="summaryBody"></div><div class="bar"><button id="makePDF" class="primary">Gerar PDF do resumo</button><a hidden id="savePDF">Baixar resumo em PDF</a></div><small id="sumStatus" role="status"></small></dialog><dialog id="viewer" aria-labelledby="attachmentTitle">
 <div class="row"><h2 id="attachmentTitle"></h2><div class="row"><button class="primary" id="saveOriginal">Baixar</button><button id="dismissViewer" aria-label="Fechar visualização" autofocus>✕</button></div></div>
 <div class="row"><button id="zoomFile">Ampliar</button><button id="prevFile" aria-label="Página anterior">←</button><small role="status" id="pageInfo"></small><button id="nextFile" aria-label="Próxima página">→</button></div>
-<div id="sheet" tabindex="0"></div></dialog></main><script src="vendor/pdf-lib.min.js"></script><script src="app.js?v=1.5.0"></script><script src="scanner.js?v=1.5.0"></script></body></html>
+<div id="sheet" tabindex="0"></div></dialog></main><script src="vendor/pdf-lib.min.js"></script><script src="app.js?v=1.5.1"></script><script src="scanner.js?v=1.5.1"></script></body></html>

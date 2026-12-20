@@ -1,4 +1,4 @@
-# Fuel Lab v1.5.0
+# Fuel Lab v1.5.1
 
 [Abastecimentos](https://thassiogrisolia.github.io/Fuel-Lab/) · Desenvolvido por Thassio Grisólia
 
@@ -10,7 +10,7 @@ O site é público, mas histórico e anexos ficam isolados no projeto Firebase `
 2. Crie o Firestore Standard em modo de produção.
 3. Pelo console (administrador), em **Dados**, crie a coleção `settings`, documento `owner`, campo `email` (string) igual ao e-mail Google que poderá usar o FL. Não exponha esse valor no repositório.
 4. Publique o conteúdo integral de `firestore.rules` em **Regras**. O cliente não pode ler nem alterar `settings/owner`.
-5. Entre com essa mesma conta nos dispositivos.
+5. Entre com essa mesma conta nos dispositivos. A sessão Google é lembrada pelo próprio SDK Firebase no mesmo navegador/perfil; ao reabrir, aguarde a restauração antes de acessar o histórico. Sair encerra o acesso. Limpar dados do site, usar outro perfil ou revogar a sessão exige novo login.
 
 ## Migração e funcionamento
 

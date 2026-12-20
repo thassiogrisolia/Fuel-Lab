@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),money=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:3}),date=s=>s.split('-').reverse().join('/'),id=r=>'#'+String(r.seq).padStart(4,'0'),nf=r=>Number(r.key.slice(25,34)),msg=s=>$('msg').textContent=s;
-let rows=[],selected,editing,detected='',revision=0,cloud,activeUid='',connected=false,busy=false,legacyRows=[],unsubscribe=null,epoch=0;
+let rows=[],selected,editing,detected='',revision=0,cloud,activeUid='',connected=false,busy=false,legacyRows=[],unsubscribe=null,epoch=0,authReady=false;
 const fields={key:'Chave da NF-e (44 dígitos)',station:'Posto',date:'Data',fuel:'Combustível',vehicle:'Placa',driver:'Condutor confirmado',km:'Hodômetro (km)',liters:'Litros no DANFE',price:'Preço por litro (R$)',amount:'Total da NF-e (R$)',ticketLiters:'Litros na Ticket Log',paid:'Valor pago (R$)',fiscalKm:'Km no DANFE (opcional)',fiscalDriver:'Condutor no DANFE (opcional)',fiscalPlate:'Placa no DANFE (opcional)'},numbers=['km','liters','price','amount','ticketLiters','paid','fiscalKm'];
 for(const [k,v] of Object.entries(fields)){
  if(k==='key')continue;
@@ -23,7 +23,7 @@ function controls(){
  for(const k of ['add','first','restore'])$(k).disabled=!available;if($('revise'))$('revise').disabled=!available;
  $('backup').disabled=!available||!rows.length;
  $('syncNow').disabled=!activeUid||busy;
- $('googleLogin').disabled=busy||!cloud;$('googleLogin').hidden=!!activeUid;
+ $('googleLogin').disabled=busy||!cloud||!authReady;$('googleLogin').hidden=!authReady||!!activeUid;
  $('logout').hidden=!activeUid;$('logout').disabled=busy;
  const keys=new Set(rows.map(r=>r.key)),pending=legacyRows.filter(r=>!keys.has(r.key)).length;
  $('migrate').hidden=!activeUid||!legacyRows.length;
@@ -47,7 +47,7 @@ async function readLegacy(){
  try{return await new Promise((ok,no)=>{const t=local.transaction('fuel','readonly'),q=t.objectStore('fuel').getAll();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);t.onabort=()=>no(t.error)})}finally{local.close()}
 }
 function accountChanged(user){
- epoch++;const e=epoch;unsubscribe?.();unsubscribe=null;
+ authReady=true;epoch++;const e=epoch;unsubscribe?.();unsubscribe=null;
  for(const k of ['dlg','summary','viewer'])if($(k).open)$(k).close();
  activeUid=user?.uid||'';connected=false;busy=false;selected=editing=null;showRows([]);
  $('accountName').textContent=user?.email||'';
@@ -61,13 +61,13 @@ function accountChanged(user){
  catch(err){state('Falha na conexão');msg(cloudError(err))}
 }
 async function start(){
- controls();showRows([]);
+ state('Restaurando sessão…');showRows([]);
  readLegacy().then(data=>{legacyRows=data;controls()}).catch(()=>msg('O armazenamento local antigo não pôde ser lido; não foi alterado.'));
  try{
-  cloud=await import('./cloud.js?v=1.5.0');controls();await cloud.init(accountChanged);
+  cloud=await import('./cloud.js?v=1.5.1');await cloud.init(accountChanged);
  }catch(err){state('Firebase indisponível');msg(cloudError(err))}
 }
-$('googleLogin').onclick=async()=>{if(!cloud||busy)return;setBusy(true);try{await cloud.login()}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
+$('googleLogin').onclick=async()=>{if(!cloud||busy||!authReady||activeUid)return;setBusy(true);try{await cloud.login()}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
 $('logout').onclick=async()=>{if(busy)return;setBusy(true);try{await cloud.signOut();msg('Sessão encerrada.')}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
 $('syncNow').onclick=async()=>{if(busy||!activeUid)return;setBusy(true);try{await refresh()}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
 function element(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
@@ -248,3 +248,6 @@ async function previewAttachment(data,label,number){
   if(!closed)await display(1);
  }catch{failed()}
 }
+
+// Re-evaluate authentication when returning to a cached page, including logout in another tab.
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});

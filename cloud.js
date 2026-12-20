@@ -1,6 +1,6 @@
-// Fuel Lab 1.5 — private cloud storage; no medical/fiscal documents in GitHub.
+// Fuel Lab 1.5.1 — private cloud storage; no fiscal documents in GitHub.
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut as logout,onAuthStateChanged,setPersistence,browserLocalPersistence} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {initializeAuth,GoogleAuthProvider,signInWithPopup,signOut as logout,onAuthStateChanged,indexedDBLocalPersistence,browserLocalPersistence,browserPopupRedirectResolver} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,collection,doc,getDocFromServer,getDocsFromServer,onSnapshot,writeBatch,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const config={
@@ -11,7 +11,14 @@ const config={
  messagingSenderId:"917600531359",
  appId:"1:917600531359:web:65d0cb62c6adc0fe8dc3aa"
 };
-const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+const app=initializeApp(config);
+// Restore the SDK-managed account before offering login. Both local persistence
+// stores are supported so existing remembered accounts can be recovered.
+const auth=initializeAuth(app,{
+ persistence:[indexedDBLocalPersistence,browserLocalPersistence],
+ popupRedirectResolver:browserPopupRedirectResolver
+}),db=getFirestore(app);
+const authReady=auth.authStateReady();
 const CHUNK=240000,MAX=20000000, kinds=['doc','photo','portal'];
 const fields=['key','station','date','fuel','vehicle','driver','km','liters','price','amount','ticketLiters','paid','fiscalKm','fiscalDriver','fiscalPlate','note'];
 const cached=new Map();
@@ -23,10 +30,11 @@ const chunk=(uid,key,kind,hash,i)=>doc(record(uid,key),'chunks',kind+'_'+hash+'_
 function row(s){const x=s.data();return {...x.data,key:s.id,_revision:x.rev,_files:x.files}}
 function clearCache(){cached.clear()}
 export async function init(callback){
- await setPersistence(auth,browserLocalPersistence);
+ await authReady;
  return onAuthStateChanged(auth,user=>{clearCache();callback(user)});
 }
 export async function login(){
+ if(auth.currentUser)return;
  const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
  await signInWithPopup(auth,provider);
 }
