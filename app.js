@@ -48,7 +48,7 @@ async function readLegacy(){
 }
 function accountChanged(user){
  authReady=true;epoch++;const e=epoch;unsubscribe?.();unsubscribe=null;
- for(const k of ['dlg','summary','viewer'])if($(k).open)$(k).close();
+ for(const k of ['danfeDialog','dlg','summary','viewer'])if($(k).open)$(k).close();
  activeUid=user?.uid||'';connected=false;busy=false;selected=editing=null;showRows([]);
  $('accountName').textContent=user?.email||'';
  state(user?'Conectando ao histórico privado…':'Entre com Google para sincronizar');
@@ -83,7 +83,8 @@ function render(){
  let t=element('table','',d);for(const [i,a] of [['Campo','DANFE','Ticket Log'],['Volume',num(r.liters)+' L',num(r.ticketLiters)+' L'],['Total',money(r.amount),money(r.paid)],['Km',r.fiscalKm?num(r.fiscalKm):'—',num(r.km)]].entries()){let tr=element('tr','',t);a.forEach(x=>element(i?'td':'th',x,tr))}
  element('small',r.key.match(/.{4}/g).join(' '),d);
  let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(r._files?.[k])action(bar,label,async e=>{const btn=e.currentTarget,uid=activeUid;btn.disabled=true;try{const value=await cloud.attachment(uid,r,k);if(uid===activeUid)await previewAttachment(value,label,nf(r))}catch(err){msg(cloudError(err))}finally{btn.disabled=false}});
- action(bar,'Consultar NF-e ↗',()=>consult(r.key));let actions=element('div','',d);actions.className='documentActions';action(actions,'Ver resumo',()=>showSummary(r));
+ action(bar,'Gerar DANFE em PDF',()=>showDanfe(r.key));
+ action(bar,'Consultar na Fazenda ↗',()=>consult(r.key));let actions=element('div','',d);actions.className='documentActions';action(actions,'Ver resumo',()=>showSummary(r));
  action(actions,'PDF · DANFE + Ticket Log',async e=>{let b=e.currentTarget;b.disabled=true;try{const uid=activeUid,full=await cloud.hydrate(uid,r);if(uid!==activeUid)return;await exportPDF(full);msg('PDF com DANFE e comprovante gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
 }
 function blob(s){let [head,body]=s.split(',');return new Blob([Uint8Array.from(atob(body),c=>c.charCodeAt(0))],{type:head.slice(5,-7)})}

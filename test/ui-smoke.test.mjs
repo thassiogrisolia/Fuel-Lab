@@ -51,6 +51,32 @@ try{
  await wait(page,'#migrate','Histórico local já localizado na nuvem');
  assert.equal(await page.locator('#migrate').isEnabled(),false);
  assert.match(await page.locator('#total').innerText(),/50,00/);
+ // Exercise the DANFE flow with synthetic data, without visiting a provider.
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async k=>{window.copiedKey=k}}}));
+ await page.locator('#detail').getByText('Gerar DANFE em PDF',{exact:true}).click();
+ await wait(page,'#copyState','Chave copiada');
+ assert.equal(await page.evaluate(()=>window.copiedKey),r.key);
+ assert.equal(await page.locator('#attachDanfe').isVisible(),false);
+ assert.deepEqual(await page.locator('#danfeDialog a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel])),[
+  ['https://www.danfeonline.com.br/','_blank','noopener noreferrer'],
+  ['https://meudanfe.com.br/gerar-danfe','_blank','noopener noreferrer']
+ ]);
+ await page.locator('#closeDanfe').click();
+ await page.locator('#add').click();
+ await page.locator('#key').fill(r.key.slice(0,43));
+ assert.equal(await page.locator('#makeDanfe').isEnabled(),false);
+ await page.locator('#key').fill(r.key.match(/.{4}/g).join(' '));
+ assert.equal(await page.locator('#lookup').isEnabled(),true);
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+ await page.locator('#makeDanfe').click();
+ await wait(page,'#copyState','Copie os 44');
+ assert.equal(await page.locator('#danfeKey').inputValue(),r.key);
+ assert.ok(await page.locator('#danfeDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#attachDanfe').click()]);
+ assert.equal(await chooser.element().getAttribute('id'),'doc');
+ await chooser.setFiles([]);
+ assert.ok(await page.locator('#dlg').isVisible());
+ await page.locator('#close').click();
  await page.getByRole('button',{name:'Ver resumo',exact:true}).click();
  assert.equal(await page.locator('#summary').evaluate(el=>el.open),true);
  assert.match(await page.locator('#summaryBody').innerText(),/Posto Teste/);

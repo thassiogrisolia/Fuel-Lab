@@ -1,4 +1,4 @@
-# Fuel Lab v1.5.1
+# Fuel Lab v1.6.0
 
 [Abastecimentos](https://thassiogrisolia.github.io/Fuel-Lab/) · Desenvolvido por Thassio Grisólia
 
@@ -21,6 +21,10 @@ Os anexos são divididos em partes imutáveis de até 240.000 caracteres, com ve
 ## NF-e e PDFs
 
 A câmera ou a foto lê o código de barras da NF-e modelo 55. A chave é validada no dispositivo. A consulta assistida copia a chave e abre a consulta oficial, onde o usuário cola a chave e conclui a verificação. Não há download automático de XML. A foto não substitui o DANFE ou comprovante.
+
+**Gerar DANFE em PDF** fica disponível no cadastro, na revisão e no histórico. O Fuel Lab copia a chave validada ou permite a cópia manual. Escolha [DANFEOnline](https://www.danfeonline.com.br/) ou [Meu Danfe](https://meudanfe.com.br/gerar-danfe), cole a chave no site escolhido e baixe o DANFE completo. O Fuel Lab abre o endereço sem incluir a chave. O DANFEOnline pode pedir certificado e exige extensão no computador para consulta pela chave. O Meu Danfe informa que armazena as notas consultadas e oferece consulta gratuita dos últimos três meses.
+
+No formulário, volte à aba do Fuel Lab e use **Anexar PDF baixado**. Confira o documento antes de salvar. No histórico, use **Revisar** para substituir um anexo. **Consultar na Fazenda** continua disponível separadamente.
 
 O PDF de documentos contém todas as páginas do DANFE e a imagem da Ticket Log. O resumo pode ser lido na tela e exportado separadamente. Os anexos abrem para visualização com opção de download.
 

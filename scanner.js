@@ -5,7 +5,7 @@ function cleanKey(){return $('key').value.replace(/[\s.-]/g,'')}
 function scanMessage(v){$('scanStatus').textContent=v}
 function inspectKey(){
  let k=cleanKey(),ok=keyOK(k),dup=ok&&!editing&&rows.find(x=>x.key===k);
- $('lookup').disabled=!ok;$('existing').hidden=!dup;
+ $('makeDanfe').disabled=!ok;$('lookup').disabled=!ok;$('existing').hidden=!dup;
  if(dup)$('existing').onclick=()=>{$('dlg').close();$('search').value='';selected=dup.key;render()};
  scanMessage(!k?'':!ok?(k.length===44?'Chave inválida. Confira o modelo 55 e o dígito verificador.':k.length+' de 44 dígitos'):detected&&detected!==k?'Chave diferente do DANFE selecionado.':dup?'NF-e já cadastrada em '+id(dup)+'.':'Chave verificada localmente · NF-e '+Number(k.slice(25,34)))
 }
@@ -18,6 +18,42 @@ function consult(k){
  window.open('https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g%3D','_blank','noopener,noreferrer')
 }
 $('lookup').onclick=()=>consult(cleanKey());
+
+// Keep the key out of external URLs. The user decides where to paste it.
+let copyAttempt=0;
+async function copyDanfeKey(){
+ const input=$('danfeKey'),key=input.value,attempt=++copyAttempt;
+ if(!keyOK(key)||!$('danfeDialog').open)return;
+ $('copyState').textContent='Copiando chave…';
+ try{
+  await navigator.clipboard.writeText(key);
+  if(attempt===copyAttempt)$('copyState').textContent='Chave copiada.';
+ }catch{
+  if(attempt!==copyAttempt||!$('danfeDialog').open)return;
+  input.focus();input.select();
+  $('copyState').textContent='Cópia automática indisponível. Copie os 44 dígitos acima.';
+ }
+}
+function showDanfe(key){
+ if(!keyOK(key))return;
+ stopCamera();
+ $('danfeKey').value=key;
+ $('danfeImport').hidden=!$('dlg').open;
+ $('danfeDialog').showModal();
+ $('danfeDialog').scrollTop=0;
+ copyDanfeKey();
+}
+$('makeDanfe').onclick=()=>showDanfe(cleanKey());
+$('copyDanfe').onclick=copyDanfeKey;
+$('closeDanfe').onclick=()=>$('danfeDialog').close();
+$('danfeDialog').onclose=()=>{
+ if($('danfeDialog').open)return;
+ copyAttempt++;$('danfeKey').value='';$('copyState').textContent='';
+};
+$('attachDanfe').onclick=()=>{
+ $('danfeDialog').close();
+ if($('dlg').open)$('doc').click();
+};
 // Decode 22 digit pairs in Code 128 C, checking both bar-code and fiscal check digits.
 function readRuns(r){
  function error(i,p){
