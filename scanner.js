@@ -72,7 +72,7 @@ function watchMessage(w,msg){
 async function scanDownloads(w){
  if(!isCurrent(w)||w.running)return;
  clearTimeout(w.timer);
- if(Date.now()>w.until){
+ if(Date.now()>=w.until){
   watchMessage(w,'O prazo de 15 minutos terminou. Anexe o PDF manualmente.');stopDanfeWatch();return;
  }
  w.running=true;
@@ -82,6 +82,7 @@ async function scanDownloads(w){
    if(entry.kind!=='file'||!entry.name.toLowerCase().endsWith('.pdf'))continue;
    let file;
    try{file=await entry.getFile()}catch(error){if(error.name==='NotFoundError')continue;throw error}
+   if(!isCurrent(w))return;
    if(file.lastModified<w.since||!file.size)continue;
    const stamp=file.size+'-'+file.lastModified;
    if(w.seen.get(file.name)===stamp)continue;
@@ -100,7 +101,7 @@ async function scanDownloads(w){
      continue;
     }
     const data=await fileData(pdf);
-    if(!isCurrent(w))return;
+    if(!isCurrent(w)||Date.now()>=w.until)return;
     if(!data.startsWith('data:application/pdf;base64,JVBER'))throw Error('PDF');
     const transfer=new DataTransfer();transfer.items.add(pdf);
     $('doc').files=transfer.files;
@@ -132,6 +133,7 @@ document.addEventListener('visibilitychange',checkDanfeOnReturn);
 window.addEventListener('focus',checkDanfeOnReturn);
 async function showDanfe(key){
  if(!keyOK(key)||$('danfeDialog').open)return;
+ if($('dlg').open&&$('save').disabled){scanMessage('Aguarde a leitura do documento antes de gerar outro DANFE.');return}
  stopCamera();stopDanfeWatch();
  const form=$('dlg').open;
  $('danfeKey').value=key;

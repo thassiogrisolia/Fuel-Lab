@@ -108,6 +108,8 @@ try{
  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#saveOriginal').click()]);
  assert.equal((await readFile(await download.path())).toString('base64'),sent.split(',')[1]);
  await page.locator('#dismissViewer').click();
+ assert.equal(await page.locator('#dlg').isVisible(),true);
+ assert.equal(await page.locator('#doc').evaluate(el=>el.files[0].name),'correto.pdf');
  await page.locator('#forgetFolder').click();
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
  await page.locator('#makeDanfe').click();
