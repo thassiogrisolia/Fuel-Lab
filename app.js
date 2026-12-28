@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),money=x=>x.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:3}),date=s=>s.split('-').reverse().join('/'),id=r=>'#'+String(r.seq).padStart(4,'0'),nf=r=>Number(r.key.slice(25,34)),msg=s=>$('msg').textContent=s;
-let rows=[],selected,editing,detected='',revision=0,cloud,activeUid='',connected=false,busy=false,legacyRows=[],unsubscribe=null,epoch=0,authReady=false;
+let rows=[],selected,editing,detected='',cloud,activeUid='',connected=false,busy=false,legacyRows=[],unsubscribe=null,epoch=0,authReady=false;
 const fields={key:'Chave da NF-e (44 dígitos)',station:'Posto',date:'Data',fuel:'Combustível',vehicle:'Placa',driver:'Condutor confirmado',km:'Hodômetro (km)',liters:'Litros no DANFE',price:'Preço por litro (R$)',amount:'Total da NF-e (R$)',ticketLiters:'Litros na Ticket Log',paid:'Valor pago (R$)',fiscalKm:'Km no DANFE (opcional)',fiscalDriver:'Condutor no DANFE (opcional)',fiscalPlate:'Placa no DANFE (opcional)'},numbers=['km','liters','price','amount','ticketLiters','paid','fiscalKm'];
 for(const [k,v] of Object.entries(fields)){
  if(k==='key')continue;
@@ -124,19 +124,8 @@ $('backup').onclick=async()=>{
 };
 $('search').oninput=render;
 
-async function openForm(r){if(!connected||busy)return;const uid=activeUid,e=epoch;if(r){setBusy(true);try{r=await cloud.hydrate(uid,r)}catch(err){msg(cloudError(err));return}finally{if(e===epoch)setBusy(false)}}if(e!==epoch||!connected)return;stopCamera();editing=r;detected='';revision++;$('form').reset();resetAttachments();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'O Fuel Lab preenche os dados que conseguir ler do PDF. Confira os campos antes de salvar.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
+async function openForm(r){if(!connected||busy)return;const uid=activeUid,e=epoch;if(r){setBusy(true);try{r=await cloud.hydrate(uid,r)}catch(err){msg(cloudError(err));return}finally{if(e===epoch)setBusy(false)}}if(e!==epoch||!connected)return;stopCamera();editing=r;detected='';$('form').reset();resetAttachments();resetReaders();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Importe a nota e fotografe o comprovante para preencher os dados.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
 $('add').onclick=()=>openForm(null);$('close').onclick=()=>$('dlg').close();
-function parse(text){let find=re=>text.match(re)?.[1]?.trim()||'',m=text.match(/([\d.,]+)\s*(?:L|LT)\s+([\d.,]+)\s+[\d.,]+\s+([\d.,]+)/i);return {key:find(/(?:^|\D)((?:\d\s*){44})(?!\d)/).replace(/\s/g,''),station:find(/IDENTIFICAÇÃO DO EMITENTE (.+?) (?:Av\b|Rua\b|Rod\b|ALAMEDA\b)/i),fuel:find(/\b(ETANOL|GASOLINA|DIESEL)\b/i),date:find(/(\d{2}\/\d{2}\/\d{4})/).split('/').reverse().join('-'),liters:m?.[1],price:m?.[2],amount:m?.[3]}}
-async function readDanfe(file){
- const lib=await import('./vendor/pdf.min.mjs');
- lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;
- const task=lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false});
- try{
-  const pdf=await task.promise,page=await pdf.getPage(1);
-  const text=(await page.getTextContent()).items.map(x=>x.str).join(' ').replace(/\s+/g,' ');
-  return parse(text);
- }finally{await task.destroy()}
-}
 let ticketURL='';
 function resetAttachments(){
  $('bars').open=false;
@@ -160,7 +149,7 @@ function showTicket(file){
 }
 $('dlg').addEventListener('close',()=>{
  if($('dlg').open)return;
- revision++;showTicket(null);
+ resetReaders();showTicket(null);
  for(const id of ['doc','photo','ticketCamera'])$(id).value='';
 });
 for(const [button,input] of [['pickDoc','doc'],['takeTicket','ticketCamera'],['pickTicket','photo']]){
@@ -170,19 +159,20 @@ for(const [input,other] of [['ticketCamera','photo'],['photo','ticketCamera']]){
  $(input).onchange=()=>{
   const file=$(input).files[0];
   if(file)$(other).value='';
-  showTicket(file||$(other).files[0]);
+  const ticket=file||$(other).files[0];
+  showTicket(ticket);
+  runRead('photo',ticket);
  };
 }
-$('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;$('docName').textContent=f?.name||(editing?'PDF atual mantido.':'Selecione o PDF da nota fiscal.');if(!f){$('hint').textContent='';inspectKey();return}$('hint').textContent='Lendo o DANFE…';
- try{const a=await readDanfe(f);if(rev!==revision)return;if(!keyOK(a.key))throw Error();detected=a.key;
- if(editing&&editing.key!==detected){$('hint').textContent='O DANFE pertence a outra nota. Selecione o documento correto.';return}
- if(!editing&&$('key').value.trim()&&cleanKey()!==detected){$('hint').textContent='A chave lida difere do DANFE. Confira o arquivo e a chave antes de salvar.';inspectKey();return}
- if(!editing)for(let [k,v] of Object.entries(a))if(v)$(k).value=v;
- $('hint').textContent='Chave identificada. Confira os campos preenchidos e complete os dados faltantes.'
- }catch{if(rev===revision)$('hint').textContent='Leitura automática incompleta. Preencha e confira os dados manualmente.'}finally{if(rev===revision){$('save').disabled=false;inspectKey()}}};
+$('doc').onchange=e=>{
+ const file=e.target.files[0];
+ $('docName').textContent=file?.name||(editing?'PDF atual mantido.':'Selecione o PDF da nota fiscal.');
+ runRead('doc',file);
+};
 $('form').onsubmit=async e=>{e.preventDefault();if($('save').disabled||busy||!connected)return;$('save').disabled=true;const uid=activeUid,eid=epoch;setBusy(true);$('err').hidden=true;
  try{let r={...editing,seq:editing?.seq||1,note:$('note').value.trim()};
  for(let k of Object.keys(fields)){let v=$(k).value.trim();r[k]=!numbers.includes(k)?v:!v?null:Number(/km/i.test(k)?v.replace(/\./g,''):v.includes(',')?v.replace(/\./g,'').replace(',','.'):v)}
+ if(invalidBundle)throw Error('Selecione um PDF com apenas uma NF-e.');
  r.key=cleanKey();if(detected&&detected!==r.key)throw Error('A chave difere do DANFE.');if(!editing&&rows.some(x=>x.key===r.key))throw Error('Esta NF-e já está no histórico.');
  const doc=$('doc').files[0],ticket=$('ticketCamera').files[0]||$('photo').files[0];
  if(doc)r.doc=await fileData(doc);
