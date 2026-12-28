@@ -42,6 +42,15 @@ function parse(text){
   fuel,liters:br(m?.[1]),price:br(m?.[2]),amount:br(total||m?.[3]),
   fiscalKm:details.km,fiscalDriver:details.driver,fiscalPlate:details.vehicle};
 }
+function receiptKm(text){
+ const candidates=new Set();
+ for(const m of fold(text).matchAll(/(?:^|[^A-Z])(?:K[ .]*M(?:S| ATUAL)?|H?ODOMETRO|QUILOMETRAGEM|KILOMETRAGEM)(?![A-Z])[\s:;=.#\-|]*([0-9OIL]{1,3}[. ,][0-9OIL]{3}|[0-9OIL]{3,7})(?![\dA-Z]|[.,]\d)/g)){
+  if((m[1].match(/\d/g)||[]).length<3)continue;
+  const km=asKm(m[1].replace(/O/g,'0').replace(/[IL]/g,'1'));
+  if(km)candidates.add(km);
+ }
+ return candidates.size===1?[...candidates][0]:'';
+}
 function parseTicket(text){
  const raw=cleanText(text);
  const lines=fold(raw).replace(/(\d)[ \t]*([.,])[ \t]*(?=\d)/g,'$1$2').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -61,7 +70,7 @@ function parseTicket(text){
   }
  }
  const money=total&&rowPaid&&total!==rowPaid?'':total||rowPaid;
- return {km:labels.km,vehicle:plate,driver:labels.driver,ticketLiters:parseFloat(liters.replace(',','.'))>0?liters:'',
+ return {km:receiptKm(raw),vehicle:plate,driver:labels.driver,ticketLiters:parseFloat(liters.replace(',','.'))>0?liters:'',
   paid:/^\d+,\d{2}$/.test(money)&&Number(money.replace(',','.'))>0?money:''};
 }
 
@@ -80,14 +89,22 @@ function cancelRead(kind){
 }
 function resetReaders(){
  for(const k of ['doc','photo']){cancelRead(k);automatic[k].clear()}
- changed.clear();ticketReading={};invalidBundle=false;
+ changed.clear();$('confirmKm').hidden=true;ticketReading={};invalidBundle=false;
  $('photoStatus').textContent='';$('differences').hidden=true;
  $('reread').hidden=!editing;
  for(const id of Object.keys(fields))$(id).removeAttribute('data-source');
  controlsReading();
 }
+$('confirmKm').onclick=()=>{
+ if($('km').value||!$('fiscalKm').value)return;
+ $('km').value=$('fiscalKm').value;
+ $('km').dispatchEvent(new Event('input',{bubbles:true}));
+};
 function compareFields(){
  const read=k=>$(k).value.trim(),n=k=>Number(read(k).replace(',','.'));
+ const button=$('confirmKm');
+ button.hidden=!!(read('km')||!read('fiscalKm')||reading.photo||reading.doc||!$('ticketThumb').src||ticketReading.km);
+ if(!button.hidden)button.textContent='Conferi no Ticket Log · usar '+Number(read('fiscalKm')).toLocaleString('pt-BR')+' km da nota';
  const warnings=[];
  const compare=(left,right,caption,tol)=>{
   if(read(left)&&read(right)&&Math.abs(n(left)-n(right))>tol)warnings.push(caption+' · DANFE '+read(left)+' / Ticket Log '+read(right));
@@ -177,7 +194,26 @@ async function readReceipt(file,job){
   ctx.drawImage(image,0,0,c.width,c.height);
  }finally{image.close()}
  const text=await recognize(c,job,true);
- return parseTicket(text);
+ const result=parseTicket(text);
+ if(!result.km){
+  job.status.textContent='Buscando o hodômetro com ampliação…';
+  // Suppress the background and enlarge the band above the volume/price row.
+  const crop=document.createElement('canvas');
+  const w=crop.width=Math.min(1800,Math.round(c.width*1.45));
+  const h=crop.height=Math.min(1850,Math.round(c.height*.44*w/(c.width*.76)));
+  const ctx=crop.getContext('2d');
+  ctx.drawImage(c,c.width*.12,c.height*.30,c.width*.76,c.height*.44,0,0,w,h);
+  const frame=ctx.getImageData(0,0,w,h),pixels=frame.data;
+  ctx.filter='blur(12px)';ctx.drawImage(crop,0,0);
+  const bg=ctx.getImageData(0,0,w,h).data;
+  for(let i=0;i<pixels.length;i+=4){
+   const d=(bg[i]-pixels[i]+2*(bg[i+1]-pixels[i+1])+bg[i+2]-pixels[i+2])/4;
+   pixels[i]=pixels[i+1]=pixels[i+2]=255-5*Math.max(0,d-5);
+  }
+  ctx.putImageData(frame,0,0);
+  try{result.km=receiptKm(await recognize(crop,job,true))}catch{} // Keep the first reading.
+ }
+ return result;
 }
 async function readDanfe(file,job){
  const lib=await import('./vendor/pdf.min.mjs');
@@ -232,10 +268,11 @@ async function runRead(kind,file){
     data.vehicle&&data.vehicle===$('vehicle').value.replace(/\W/g,'').toUpperCase()&&data.vehicle,data.driver].filter(Boolean);
    status.textContent=result.length?'Confira a leitura · '+result.join(' · '):'Texto não identificado. Use uma foto mais nítida ou preencha manualmente.';
   }
- }catch{
+   if(!doc&&!data.km)status.textContent+=' · Hodômetro não reconhecido. Confira o Km na foto.';
+  }catch{
   if(reading[kind]===job)status.textContent='Não foi possível concluir a leitura. Confira a conexão ou preencha manualmente.';
  }finally{
-  if(reading[kind]===job){reading[kind]=null;controlsReading()}
+  if(reading[kind]===job){reading[kind]=null;controlsReading();compareFields()}
  }
 }
 $('stopRead').onclick=()=>{

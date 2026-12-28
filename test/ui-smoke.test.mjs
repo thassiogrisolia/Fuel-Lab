@@ -98,6 +98,12 @@ try{
  assert.equal(await page.locator('#ticketName').innerText(),'foto.png');
  assert.equal(await page.locator('#km').inputValue(),'45218');
  assert.equal(await page.locator('#paid').inputValue(),'');
+ await page.locator('#km').fill('');
+ await page.locator('#confirmKm').click({timeout:5000});
+ assert.equal(await page.locator('#km').inputValue(),'2765');
+ assert.equal(await page.evaluate(()=>receiptKm('Km:45781')),'45781');
+ assert.equal(await page.evaluate(()=>receiptKm('K M: 45.781')),'45781');
+ assert.equal(await page.evaluate(()=>receiptKm('33,66 149,76')),'');
  assert.ok(await page.locator('#dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await choose('#pickTicket','photo',{...pic,name:'galeria.png'});
  assert.equal(await page.locator('#ticketCamera').evaluate(el=>el.files.length),0);
