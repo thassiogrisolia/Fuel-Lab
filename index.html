@@ -14,10 +14,12 @@
 #danfeDialog{width:min(485px,96%)}#danfeDialog h2{margin:0}
 #danfeDialog p{font-size:14px;margin:10px 0}
 #danfeDialog small{display:block;line-height:1.45}
-#danfeDialog .provider{display:block;border:1px solid #ffffff24;background:#202936;border-radius:12px;padding:12px 14px;margin:12px 0}
-#danfeDialog .provider:hover,#danfeDialog .provider:focus-visible{border-color:#ffb276}
-#danfeDialog .provider small{margin-top:4px}
-#danfeDialog .provider strong{display:flex;justify-content:space-between}
+#danfeDialog ol{padding-left:22px;font-size:14px}
+#danfeDialog li{margin:6px 0}
+#openDanfe{display:block;text-align:center;padding:10px;border:1px solid #ffb27666;border-radius:10px}
+#folderControls{border-top:1px solid #ffffff20;margin-top:12px;padding-top:4px}
+#capture #folderControls button{padding:7px 10px}
+#watchState{margin:12px 0;color:#ffcc98;overflow-wrap:anywhere}
 #danfeKey{font:14px/1.5 monospace;resize:none;overflow-wrap:anywhere}
 #copyState{color:#ffcc98;flex:1 1 150px}
 #attachDanfe{width:100%}#copyDanfe{font-size:13px}
@@ -32,17 +34,25 @@
 <section><div id="empty"><img src="icon.svg" alt=""><h2>Histórico de abastecimentos</h2><p class="muted" id="emptyHint">Entre com Google para acessar seu histórico privado.</p><button id="first" disabled>Importar histórico</button></div><div id="detail"></div></section></div>
 <footer><div>Desenvolvido por Thassio Grisólia<br>Histórico privado na nuvem. Mantenha um backup protegido dos documentos.</div><div class="row"><button id="restore" disabled>Importar HTML ou JSON</button><button id="backup" disabled>Baixar backup</button></div></footer><div class="row" id="migration"><button id="migrate" hidden disabled>Migrar registros deste navegador</button><button id="localBackup" hidden>Baixar backup local antigo</button></div><input hidden id="file" type="file" accept=".json,.html,.htm">
 <dialog id="dlg"><form id="form"><div class="row"><h2 id="title">Novo abastecimento</h2><button type="button" id="close" aria-label="Fechar">✕</button></div>
-<div id="capture"><strong>Leitura da NF-e</strong><div class="row"><button type="button" id="camera">Ler com a câmera</button><button type="button" id="pic">Escolher foto</button><input hidden id="scanPhoto" type="file" accept="image/*"></div><div id="cameraBox" hidden><video id="live" muted playsinline autoplay></video></div><small>Enquadre o código de barras inteiro, de preferência na horizontal. A foto serve apenas para ler a chave.</small><label>Chave da NF-e · 44 dígitos<input id="key" required inputmode="numeric" maxlength="80" autocomplete="off" placeholder="Leia o código ou cole a chave"></label><small role="status" id="scanStatus"></small><div class="row fiscalActions"><button class="primary" type="button" id="makeDanfe" disabled>Gerar DANFE em PDF</button><button type="button" id="lookup" disabled>Consultar na Fazenda ↗</button><button type="button" id="existing" hidden>Abrir registro</button></div><small>Para obter o PDF, escolha um gerador e cole a chave. A Fazenda permite conferir a situação da NF-e.</small></div>
+<div id="capture"><strong>Leitura da NF-e</strong><div class="row"><button type="button" id="camera">Ler com a câmera</button><button type="button" id="pic">Escolher foto</button><input hidden id="scanPhoto" type="file" accept="image/*"></div><div id="cameraBox" hidden><video id="live" muted playsinline autoplay></video></div><small>Enquadre o código de barras inteiro, de preferência na horizontal. A foto serve apenas para ler a chave.</small><label>Chave da NF-e · 44 dígitos<input id="key" required inputmode="numeric" maxlength="80" autocomplete="off" placeholder="Leia o código ou cole a chave"></label><small role="status" id="scanStatus"></small><div class="row fiscalActions"><button class="primary" type="button" id="makeDanfe" disabled>Gerar DANFE em PDF ↗</button><button type="button" id="lookup" disabled>Consultar na Fazenda ↗</button><button type="button" id="existing" hidden>Abrir registro</button></div><small>O Fuel Lab copia a chave. No DANFEOnline, cole e selecione Enviar. Depois, escolha DANFE para ver o PDF completo.</small>
+<div id="folderControls" hidden>
+ <div class="row"><button type="button" id="chooseFolder">Ativar anexo automático</button><button type="button" id="forgetFolder" hidden>Desativar</button></div>
+ <small id="folderInfo" role="status">Antes de gerar, escolha uma pasta só para DANFEs. Salve o PDF nela para anexar pela chave. Acesso de leitura nesta aba.</small>
+</div></div>
 <div class="form"><label class="full">DANFE em PDF · leitura automática quando houver texto<input type="file" accept="application/pdf" id="doc"></label><label class="full">Comprovante Ticket Log em imagem<input type="file" accept="image/jpeg,image/png,image/webp" id="photo"></label><small id="hint" class="full">Confira os dados da nota e preencha os valores do comprovante.</small></div>
 <div class="form" id="fields"></div><label>Observações e justificativa de divergências<textarea id="note" maxlength="450"></textarea></label><p id="err" role="alert" class="notice" hidden></p><button id="save" class="primary">Salvar abastecimento</button></form></dialog>
 <dialog id="danfeDialog" aria-labelledby="danfeTitle">
  <div class="row"><h2 id="danfeTitle">Gerar DANFE em PDF</h2><button type="button" id="closeDanfe" aria-label="Fechar gerador">✕</button></div>
  <label>Chave da NF-e<textarea id="danfeKey" rows="2" spellcheck="false" readonly></textarea></label>
  <div class="row"><small id="copyState" role="status"></small><button type="button" id="copyDanfe">Copiar chave</button></div>
- <p>Abra um site, cole a chave e escolha o DANFE completo em PDF. O Fuel Lab não envia a chave automaticamente.</p>
- <a class="provider" href="https://www.danfeonline.com.br/" target="_blank" rel="noopener noreferrer"><strong>DANFEOnline <span aria-hidden="true">↗</span></strong><small>Pode exigir certificado digital. No computador, a consulta pela chave requer uma extensão.</small></a>
- <a class="provider" href="https://meudanfe.com.br/gerar-danfe" target="_blank" rel="noopener noreferrer"><strong>Meu Danfe <span aria-hidden="true">↗</span></strong><small>Consulta gratuita para notas dos últimos 3 meses. O serviço informa que guarda as notas consultadas.</small></a>
- <div id="danfeImport"><p>Depois de baixar o PDF, volte aqui para anexá-lo ao abastecimento.</p><button type="button" class="primary" id="attachDanfe">Anexar PDF baixado</button></div>
+ <ol>
+  <li>Cole a chave no DANFEOnline, clique em <strong>Enviar</strong> e resolva o CAPTCHA.</li>
+  <li>Se o navegador pedir um certificado e você quiser continuar sem ele, clique em <strong>Cancelar</strong>. Algumas notas exigem certificado.</li>
+  <li>Quando aparecer, clique em <strong>DANFE</strong> para ver o PDF completo e use <strong>Baixar</strong> no canto superior direito.</li>
+ </ol>
+ <a id="openDanfe" href="https://www.danfeonline.com.br/" target="_blank" rel="noopener noreferrer">Abrir DANFEOnline ↗</a>
+ <div id="danfeImport"><small role="status" id="watchState"></small><button type="button" id="attachDanfe" class="primary">Anexar PDF manualmente</button></div>
+ <p id="danfeHistory">Para atualizar o anexo desta nota, use <strong>Revisar</strong> no histórico.</p>
 </dialog>
 <dialog id="summary" aria-labelledby="sumTitle"><div class="row"><h2 id="sumTitle">Resumo do abastecimento</h2><button type="button" id="closeSum" aria-label="Fechar resumo">✕</button></div><div id="summaryBody"></div><div class="bar"><button id="makePDF" class="primary">Gerar PDF do resumo</button><a hidden id="savePDF">Baixar resumo em PDF</a></div><small id="sumStatus" role="status"></small></dialog><dialog id="viewer" aria-labelledby="attachmentTitle">
 <div class="row"><h2 id="attachmentTitle"></h2><div class="row"><button class="primary" id="saveOriginal">Baixar</button><button id="dismissViewer" aria-label="Fechar visualização" autofocus>✕</button></div></div>

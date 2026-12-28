@@ -22,9 +22,13 @@ Os anexos são divididos em partes imutáveis de até 240.000 caracteres, com ve
 
 A câmera ou a foto lê o código de barras da NF-e modelo 55. A chave é validada no dispositivo. A consulta assistida copia a chave e abre a consulta oficial, onde o usuário cola a chave e conclui a verificação. Não há download automático de XML. A foto não substitui o DANFE ou comprovante.
 
-**Gerar DANFE em PDF** fica disponível no cadastro, na revisão e no histórico. O Fuel Lab copia a chave validada ou permite a cópia manual. Escolha [DANFEOnline](https://www.danfeonline.com.br/) ou [Meu Danfe](https://meudanfe.com.br/gerar-danfe), cole a chave no site escolhido e baixe o DANFE completo. O Fuel Lab abre o endereço sem incluir a chave. O DANFEOnline pode pedir certificado e exige extensão no computador para consulta pela chave. O Meu Danfe informa que armazena as notas consultadas e oferece consulta gratuita dos últimos três meses.
+**Gerar DANFE em PDF** copia a chave e abre o [DANFEOnline](https://www.danfeonline.com.br/) em outra aba. Cole a chave, clique em **Enviar** e resolva o CAPTCHA. Se preferir continuar sem certificado, cancele a seleção. Quando disponível, escolha **DANFE** para abrir o documento completo e clique em **Baixar**. Algumas notas exigem certificado. O serviço informa que a consulta pela chave no computador requer a extensão DANFEOnline. O Fuel Lab mantém a consulta oficial da Fazenda separada.
 
-No formulário, volte à aba do Fuel Lab e use **Anexar PDF baixado**. Confira o documento antes de salvar. No histórico, use **Revisar** para substituir um anexo. **Consultar na Fazenda** continua disponível separadamente.
+### Anexo automático
+
+No cadastro ou em **Revisar**, use **Ativar anexo automático** antes de gerar o PDF. Autorize a leitura de uma pasta exclusiva para DANFEs e salve o PDF nessa pasta. Se o navegador não permitir selecionar Downloads, crie uma subpasta. Mantenha o formulário aberto e volte ao Fuel Lab após baixar o arquivo.
+
+Durante até 15 minutos, enquanto a janela de geração estiver aberta, o Fuel Lab verifica PDFs novos ou modificados diretamente na pasta autorizada. A leitura é local e o anexo exige a chave de 44 dígitos da primeira página igual à do formulário. Confira a prévia e clique em **Salvar abastecimento** para sincronizar com a conta. A escolha da pasta vale nesta aba até desativar, sair ou recarregar. Se a função não estiver disponível ou o PDF não tiver texto legível, use **Anexar PDF manualmente**.
 
 O PDF de documentos contém todas as páginas do DANFE e a imagem da Ticket Log. O resumo pode ser lido na tela e exportado separadamente. Os anexos abrem para visualização com opção de download.
 

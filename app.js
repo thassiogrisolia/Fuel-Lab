@@ -47,6 +47,7 @@ async function readLegacy(){
  try{return await new Promise((ok,no)=>{const t=local.transaction('fuel','readonly'),q=t.objectStore('fuel').getAll();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);t.onabort=()=>no(t.error)})}finally{local.close()}
 }
 function accountChanged(user){
+ if(typeof resetDanfeFolder==='function')resetDanfeFolder();
  authReady=true;epoch++;const e=epoch;unsubscribe?.();unsubscribe=null;
  for(const k of ['danfeDialog','dlg','summary','viewer'])if($(k).open)$(k).close();
  activeUid=user?.uid||'';connected=false;busy=false;selected=editing=null;showRows([]);
@@ -128,13 +129,26 @@ $('search').oninput=render;
 async function openForm(r){if(!connected||busy)return;const uid=activeUid,e=epoch;if(r){setBusy(true);try{r=await cloud.hydrate(uid,r)}catch(err){msg(cloudError(err));return}finally{if(e===epoch)setBusy(false)}}if(e!==epoch||!connected)return;stopCamera();editing=r;detected='';revision++;$('form').reset();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Revise a leitura da NF-e e informe os dados da Ticket Log.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
 $('add').onclick=()=>openForm(null);$('close').onclick=()=>$('dlg').close();
 function parse(text){let find=re=>text.match(re)?.[1]?.trim()||'',m=text.match(/([\d.,]+)\s*(?:L|LT)\s+([\d.,]+)\s+[\d.,]+\s+([\d.,]+)/i);return {key:find(/(?:^|\D)((?:\d\s*){44})(?!\d)/).replace(/\s/g,''),station:find(/IDENTIFICAÇÃO DO EMITENTE (.+?) (?:Av\b|Rua\b|Rod\b|ALAMEDA\b)/i),fuel:find(/\b(ETANOL|GASOLINA|DIESEL)\b/i),date:find(/(\d{2}\/\d{2}\/\d{4})/).split('/').reverse().join('-'),liters:m?.[1],price:m?.[2],amount:m?.[3]}}
-$('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;if(!f)return;$('hint').textContent='Lendo o DANFE…';let pdf;
- try{let lib=await import('./vendor/pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;pdf=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;let a=parse((await (await pdf.getPage(1)).getTextContent()).items.map(x=>x.str).join(' ').replace(/\s+/g,' '));if(rev!==revision)return;if(!keyOK(a.key))throw Error();detected=a.key;
+async function readDanfe(file){
+ const lib=await import('./vendor/pdf.min.mjs');
+ lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;
+ const task=lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false});
+ try{
+  const pdf=await task.promise,page=await pdf.getPage(1);
+  const text=(await page.getTextContent()).items.map(x=>x.str).join(' ').replace(/\s+/g,' ');
+  return parse(text);
+ }finally{await task.destroy()}
+}
+function fillDanfe(a){
+ if(!editing)for(const [k,v] of Object.entries(a))if(v&&(k==='key'||!$(k).value.trim()))$(k).value=v;
+}
+$('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;if(!f)return;$('hint').textContent='Lendo o DANFE…';
+ try{const a=await readDanfe(f);if(rev!==revision)return;if(!keyOK(a.key))throw Error();detected=a.key;
  if(editing&&editing.key!==detected){$('hint').textContent='O DANFE pertence a outra nota. Selecione o documento correto.';return}
  if(!editing&&$('key').value.trim()&&cleanKey()!==detected){$('hint').textContent='A chave lida difere do DANFE. Confira o arquivo e a chave antes de salvar.';inspectKey();return}
  if(!editing)for(let [k,v] of Object.entries(a))if(v)$(k).value=v;
  $('hint').textContent='Chave identificada. Confira os campos preenchidos e complete os dados faltantes.'
- }catch{if(rev===revision)$('hint').textContent='Leitura automática incompleta. Preencha e confira os dados manualmente.'}finally{if(rev===revision){$('save').disabled=false;inspectKey()}pdf?.destroy()}};
+ }catch{if(rev===revision)$('hint').textContent='Leitura automática incompleta. Preencha e confira os dados manualmente.'}finally{if(rev===revision){$('save').disabled=false;inspectKey()}}};
 $('form').onsubmit=async e=>{e.preventDefault();if($('save').disabled||busy||!connected)return;$('save').disabled=true;const uid=activeUid,eid=epoch;setBusy(true);$('err').hidden=true;
  try{let r={...editing,seq:editing?.seq||1,note:$('note').value.trim()};
  for(let k of Object.keys(fields)){let v=$(k).value.trim();r[k]=!numbers.includes(k)?v:!v?null:Number(/km/i.test(k)?v.replace(/\./g,''):v.includes(',')?v.replace(/\./g,'').replace(',','.'):v)}

@@ -24,6 +24,17 @@ try{
  await real.close();
 
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await context.addInitScript(()=>{
+  window.inbox=[];
+  window.showDirectoryPicker=async opts=>{
+   window.pickerMode=opts.mode;
+   return {name:'DANFEs',async *values(){
+    for(const file of window.inbox)yield {kind:'file',name:file.name,getFile:async()=>file};
+   }};
+  };
+ });
+ // Intercept before the external page loads. No real fiscal key leaves this test.
+ await context.route('https://www.danfeonline.com.br/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>DANFE test</title>'}));
  const page=await context.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const keyPrefix='1'.repeat(20)+'55'+'1'.repeat(21);
@@ -53,13 +64,19 @@ try{
  assert.match(await page.locator('#total').innerText(),/50,00/);
  // Exercise the DANFE flow with synthetic data, without visiting a provider.
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async k=>{window.copiedKey=k}}}));
- await page.locator('#detail').getByText('Gerar DANFE em PDF',{exact:true}).click();
+ const direct=async button=>{
+  const [popup]=await Promise.all([context.waitForEvent('page',{timeout:10000}),button.click()]);
+  await popup.waitForLoadState('domcontentloaded');
+  assert.equal(popup.url(),'https://www.danfeonline.com.br/');
+  assert.equal(await popup.evaluate(()=>!window.opener&&!document.referrer),true);
+  await popup.close();
+ };
+ await direct(page.locator('#detail').getByText('Gerar DANFE em PDF',{exact:true}));
  await wait(page,'#copyState','Chave copiada');
  assert.equal(await page.evaluate(()=>window.copiedKey),r.key);
  assert.equal(await page.locator('#attachDanfe').isVisible(),false);
  assert.deepEqual(await page.locator('#danfeDialog a').evaluateAll(links=>links.map(a=>[a.href,a.target,a.rel])),[
-  ['https://www.danfeonline.com.br/','_blank','noopener noreferrer'],
-  ['https://meudanfe.com.br/gerar-danfe','_blank','noopener noreferrer']
+  ['https://www.danfeonline.com.br/','_blank','noopener noreferrer']
  ]);
  await page.locator('#closeDanfe').click();
  await page.locator('#add').click();
@@ -67,6 +84,31 @@ try{
  assert.equal(await page.locator('#makeDanfe').isEnabled(),false);
  await page.locator('#key').fill(r.key.match(/.{4}/g).join(' '));
  assert.equal(await page.locator('#lookup').isEnabled(),true);
+ await page.locator('#chooseFolder').click();
+ assert.equal(await page.evaluate(()=>window.pickerMode),'read');
+ const putPDF=(name,key,age=0)=>page.evaluate(async ({name,key,age})=>{
+  const pdf=await PDFLib.PDFDocument.create();
+  pdf.addPage().drawText('CHAVE DE ACESSO '+key.match(/.{4}/g).join(' '),{x:22,y:650,size:10});
+  const file=new File([await pdf.save()],name,{type:'application/pdf',lastModified:Date.now()-age});
+  window.inbox.push(file);
+  window.dispatchEvent(new Event('focus'));
+  return await fileData(file);
+ },{name,key,age});
+ await putPDF('antigo.pdf',r.key,90000);
+ await direct(page.locator('#makeDanfe'));
+ const wrongKey='2'+r.key.slice(1);
+ await putPDF('outra.pdf',wrongKey);
+ await wait(page,'#watchState','outra chave');
+ assert.equal(await page.locator('#doc').evaluate(el=>el.files.length),0);
+ const sent=await putPDF('correto.pdf',r.key);
+ await wait(page,'#viewer canvas','visible');
+ assert.equal(await page.locator('#doc').evaluate(el=>el.files[0].name),'correto.pdf');
+ assert.equal(await page.locator('#doc').evaluate(el=>fileData(el.files[0])),sent);
+ assert.equal(await page.locator('#saveOriginal').isEnabled(),true);
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#saveOriginal').click()]);
+ assert.equal((await readFile(await download.path())).toString('base64'),sent.split(',')[1]);
+ await page.locator('#dismissViewer').click();
+ await page.locator('#forgetFolder').click();
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
  await page.locator('#makeDanfe').click();
  await wait(page,'#copyState','Copie os 44');
