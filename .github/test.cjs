@@ -44,7 +44,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.locator('#detail').getByText('Consultar na Fazenda ↗',{exact:true}).click();
  assert.equal(await p.evaluate(()=>window.destination),'https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g%3D');
  async function pdf(n,selector='PDF · DANFE + Ticket Log'){let [dl]=await Promise.all([p.waitForEvent('download'),p.getByText(selector,{exact:true}).click()]);let data=fs.readFileSync(await dl.path()).toString('base64');assert.equal(await p.evaluate(async s=>(await PDFLib.PDFDocument.load(s)).getPageCount(),data),n)}
- await pdf(2);await p.getByText('Ver resumo').click();assert.match(await p.innerText('#summaryBody'),/Teste de resumo/);assert(!await p.isVisible('#savePDF'));await p.click('#makePDF');await pdf(1,'Baixar resumo em PDF');await p.click('#closeSum');await p.getByText('Revisar').click();await p.fill('#note','');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});await pdf(2);
+ await pdf(2);await p.getByText('Ver resumo').click();assert.match(await p.innerText('#summaryBody'),/Teste de resumo/);assert(!await p.isVisible('#savePDF'));await p.click('#makePDF');await pdf(1,'Baixar resumo em PDF');await p.click('#closeSum');await p.getByRole('button',{name:'Revisar',exact:true}).click();await p.fill('#note','');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});await pdf(2);
  await p.click('#add');await p.setInputFiles('#doc',{name:'teste.pdf',mimeType:'application/pdf',buffer:Buffer.from(record.doc.split(',')[1],'base64')});await p.waitForSelector('#save:enabled');await p.click('#close');
  await p.click('#add');
  const png=await p.evaluate(k=>{
