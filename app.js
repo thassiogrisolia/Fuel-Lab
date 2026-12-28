@@ -72,7 +72,35 @@ $('logout').onclick=async()=>{if(busy)return;setBusy(true);try{await cloud.signO
 $('syncNow').onclick=async()=>{if(busy||!activeUid)return;setBusy(true);try{await refresh()}catch(err){msg(cloudError(err))}finally{setBusy(false)}};
 function element(tag,value,parent){let e=document.createElement(tag);e.textContent=value;parent.append(e);return e}
 function action(parent,label,fn){let b=element('button',label,parent);b.onclick=fn;return b}
+function renderTrend(){
+ const car=$('cars'),old=car.value,m=$('metric').selectedIndex,plot=$('plot'),note=$('trendNote');
+ const plate=r=>r.vehicle.toUpperCase().replace(/[^A-Z0-9]/g,'');
+ car.replaceChildren();plot.replaceChildren();note.textContent='';$('trend').hidden=!rows.length;
+ if(!rows.length)return;
+ const labels=new Map(rows.map(r=>[plate(r),r.vehicle]));
+ for(const [key,label] of labels)car.add(new Option(label,key));
+ if(labels.has(old))car.value=old;
+ const list=rows.filter(r=>plate(r)===car.value).slice().reverse();
+ const data=list.map((r,i)=>{
+  const prev=list[i-1],km=prev&&r.km>prev.km?r.km-prev.km:null;
+  return {r,prev,km,v:[km&&km/r.liters,km&&r.paid/km,km,r.price,r.liters,r.paid][m]};
+ }).slice(m<3?1:0).reverse();
+ if(!data.length){note.textContent='O primeiro registro serve de referência. Aguardando o próximo abastecimento desta placa.';return}
+ const max=data.reduce((a,x)=>Math.max(a,x.v||0),0);
+ for(const {r,v} of data){
+  const btn=action(plot,'',()=>{selected=r.key;$('search').value='';render();$('detail').scrollIntoView({block:'start'})});
+  element('span',date(r.date),btn);
+  element('b','',element('i','',btn)).style.width=(max&&v?100*v/max:0)+'%';
+  const fmt=v==null?'':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  element('strong',v==null?'Revisar km':[fmt+' km/L',money(v)+'/km',num(v)+' km',money(v)+'/L',num(v)+' L',money(v)][m],btn);
+  btn.title=r.fuel+' · '+num(r.liters)+' L · '+money(r.paid);
+ }
+ const {r,prev,km}=data[0];
+ note.textContent=(m<3&&km?date(prev.date)+' a '+date(r.date)+' · '+num(km)+' km · '+num(r.liters)+' L · '+money(r.paid)+'. ':'')+(m<2?'Estimativa entre tanques cheios, sem abastecimentos omitidos. ':'')+'Toque na barra para abrir o registro.';
+}
+$('metric').onchange=$('cars').onchange=renderTrend;
 function render(){
+ renderTrend();
  let sum=k=>rows.reduce((n,r)=>n+r[k],0);$('count').textContent=rows.length+' registro(s) '+(connected?'na nuvem':activeUid?' · conexão pendente':' · entre com Google');$('total').textContent=money(sum('paid'));$('volume').textContent=num(sum('liters'))+' L';$('last').textContent=rows.length?num(rows[0].km)+' km':'—';controls();
  let box=$('list'),d=$('detail');box.replaceChildren();d.replaceChildren();$('empty').hidden=!!rows.length;
  let term=$('search').value.trim().toLowerCase(),found=rows.filter(r=>[id(r),r.station,r.key,nf(r),date(r.date),r.vehicle,r.driver].join(' ').toLowerCase().includes(term));

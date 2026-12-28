@@ -26,13 +26,24 @@
 #readActions button{font-size:13px}
 input[data-source]{border-color:#56c7ad99;background:#102327}
 #differences{overflow-wrap:anywhere;font-size:14px}
+#trend{margin-top:14px;padding:16px}
+#trend summary{cursor:pointer;color:#ffbc83;font-weight:600}
+#trend select{padding:9px;background:#202936;border:1px solid #ffffff26;border-radius:9px;color:white;max-width:100%}
+#trend .row{margin:12px 0}
+#plot{max-height:215px;overflow:auto}
+#plot button{width:100%;display:grid;align-items:center;grid-template-columns:24% 1fr 30%;gap:8px;background:transparent;padding:9px 3px;border-color:transparent;text-align:left;font-size:clamp(12px,3vw,15px)}
+#plot button:hover{border-color:#ffb276}
+#plot i,#plot b{display:block;height:12px;border-radius:6px;background:#ffffff10}
+#plot b{background:linear-gradient(90deg,#d77c48,#ffbf86)}
+#plot strong{text-align:right}
+#trendNote{display:block;margin-top:8px}
 </style></head><body><main>
-<header><div class="brand"><img src="icon.svg" width="44" alt=""><strong>FUEL <em>LAB</em></strong><small>v1.7.3</small></div><a href="../AEON-Lab/">← ÆON LAB</a></header>
+<header><div class="brand"><img src="icon.svg" width="44" alt=""><strong>FUEL <em>LAB</em></strong><small>v1.8.0</small></div><a href="../AEON-Lab/">← ÆON LAB</a></header>
 <div id="authPanel" class="bar"><div><small role="status" id="authStatus">Restaurando sessão…</small><small id="accountName"></small></div><div class="row"><button id="googleLogin" class="primary" disabled hidden>Entrar com Google</button><button id="syncNow" disabled>Sincronizar agora</button><button id="logout" hidden>Sair</button></div></div>
 <div class="bar"><div><h1>Abastecimentos</h1><small id="count">Histórico privado</small></div><button class="primary" id="add" disabled>＋ Novo abastecimento</button></div>
 <div class="cards"><article><small>Total pago</small><b id="total">—</b></article><article><small>Volume fiscal</small><b id="volume">—</b></article><article><small>Última leitura</small><b id="last">—</b></article></div>
 <p class="notice" role="status" id="msg"></p>
-<div class="layout"><aside><h2>Histórico</h2><input id="search" type="search" aria-label="Buscar abastecimento" placeholder="Nº, posto, placa ou data"><div id="list"></div></aside>
+<section id="trend" hidden><details open><summary>Consumo e custos por veículo</summary><div class="row"><select id="metric" aria-label="Indicador"><option>Rendimento · km/L</option><option>Custo · R$/km</option><option>Distância · km</option><option>Preço · R$/L</option><option>Volume · L</option><option>Gasto · R$</option></select><select id="cars" aria-label="Placa"></select></div><div id="plot"></div><small id="trendNote"></small></details></section><div class="layout"><aside><h2>Histórico</h2><input id="search" type="search" aria-label="Buscar abastecimento" placeholder="Nº, posto, placa ou data"><div id="list"></div></aside>
 <section><div id="empty"><img src="icon.svg" alt=""><h2>Histórico de abastecimentos</h2><p class="muted" id="emptyHint">Entre com Google para acessar seu histórico privado.</p><button id="first" disabled>Importar histórico</button></div><div id="detail"></div></section></div>
 <footer><div>Desenvolvido por Thassio Grisólia<br>Histórico privado na nuvem. Mantenha um backup protegido dos documentos.</div><div class="row"><button id="restore" disabled>Importar HTML ou JSON</button><button id="backup" disabled>Baixar backup</button></div></footer><div class="row" id="migration"><button id="migrate" hidden disabled>Migrar registros deste navegador</button><button id="localBackup" hidden>Baixar backup local antigo</button></div><input hidden id="file" type="file" accept=".json,.html,.htm">
 <dialog id="dlg"><form id="form"><div class="row"><h2 id="title">Novo abastecimento</h2><button type="button" id="close" aria-label="Fechar">✕</button></div>
@@ -70,4 +81,4 @@ input[data-source]{border-color:#56c7ad99;background:#102327}
 <dialog id="summary" aria-labelledby="sumTitle"><div class="row"><h2 id="sumTitle">Resumo do abastecimento</h2><button type="button" id="closeSum" aria-label="Fechar resumo">✕</button></div><div id="summaryBody"></div><div class="bar"><button id="makePDF" class="primary">Gerar PDF do resumo</button><a hidden id="savePDF">Baixar resumo em PDF</a></div><small id="sumStatus" role="status"></small></dialog><dialog id="viewer" aria-labelledby="attachmentTitle">
 <div class="row"><h2 id="attachmentTitle"></h2><div class="row"><button class="primary" id="saveOriginal">Baixar</button><button id="dismissViewer" aria-label="Fechar visualização" autofocus>✕</button></div></div>
 <div class="row"><button id="zoomFile">Ampliar</button><button id="prevFile" aria-label="Página anterior">←</button><small role="status" id="pageInfo"></small><button id="nextFile" aria-label="Próxima página">→</button></div>
-<div id="sheet" tabindex="0"></div></dialog></main><script src="vendor/pdf-lib.min.js"></script><script src="app.js?v=1.7.3"></script><script src="scanner.js?v=1.7.3"></script><script src="readers.js?v=1.7.3"></script></body></html>
+<div id="sheet" tabindex="0"></div></dialog></main><script src="vendor/pdf-lib.min.js"></script><script src="app.js?v=1.8.0"></script><script src="scanner.js?v=1.8.0"></script><script src="readers.js?v=1.8.0"></script></body></html>

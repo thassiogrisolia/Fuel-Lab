@@ -1,4 +1,4 @@
-# Fuel Lab v1.7.3
+# Fuel Lab v1.8.0
 
 [Abastecimentos](https://thassiogrisolia.github.io/Fuel-Lab/) · Desenvolvido por Thassio Grisólia
 
@@ -35,3 +35,7 @@ O PDF de documentos contém todas as páginas do DANFE e a imagem da Ticket Log.
 Bibliotecas locais: pdf-lib 1.17.1 e PDF.js 4.10.38 (licenças em vendor/), JsBarcode 3.11.6 (MIT). SDK Firebase Web 11.10.0 via CDN oficial.
 
 Quando o Km não é reconhecido, o leitor amplia e realça a foto. Se a segunda leitura falhar, confira o comprovante e digite o Km ou confirme o valor da nota apenas se coincidir.
+
+## Consumo e custos
+
+O gráfico por placa calcula a distância pelos hodômetros operacionais consecutivos. Para estimar rendimento e custo por quilômetro, usa os litros fiscais e o valor pago no fim do intervalo, supondo tanques cheios sem abastecimentos omitidos.
