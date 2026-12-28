@@ -114,6 +114,13 @@ try{
  await page.getByRole('button',{name:'Revisar',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#dlg').open);
  assert.equal(await page.locator('#station').inputValue(),'Posto Teste');
+ assert.equal(await page.locator('#km').inputValue(),'100');
+ await choose('#pickTicket','photo',{name:'test.png',mimeType:'image/png',buffer:Buffer.from(receipt,'base64')});
+ await page.waitForFunction(()=>document.getElementById('stopRead').hidden,null,{timeout:70000});
+ assert.match(await page.locator('#photoStatus').innerText(),/45217 km/);
+ assert.equal(await page.locator('#km').inputValue(),'100');
+ assert.equal(await page.locator('#paid').inputValue(),'50');
+ assert.match(await page.locator('#differences').innerText(),/45217/);
  await page.locator('#close').click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile horizontal overflow');
  // Reopen in another page of the same browser profile, then reload.

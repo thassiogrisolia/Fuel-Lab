@@ -10,7 +10,7 @@ function asKm(s){
 const platePattern=/\b([A-Z]{3})[\s.-]?(\d[A-Z0-9]\d{2})\b/;
 function labeledData(raw){
  const text=fold(raw);
- const km=text.match(/(?:^|[^A-Z])(?:K[MΝ](?:S| ATUAL)?|H?ODOMETRO|QUILOMETRAGEM|KILOMETRAGEM)\b[\s:;=.#-]*(\d{1,3}(?:[. ,]\d{3}){1,2}|\d{1,7})(?!\d)/)?.[1];
+ const km=text.match(/(?:^|[^A-Z])(?:KM(?:S| ATUAL)?|H?ODOMETRO|QUILOMETRAGEM|KILOMETRAGEM)\b[\s:;=.#-]*(\d{1,3}(?:[. ,]\d{3}){1,2}|\d{1,7})(?![\dA-Z]|[.]\d)/)?.[1];
  const plate=text.match(/\bPLACA(?: DO VEICULO)?[\s.:;=-]+([A-Z]{3}[\s.-]?\d[A-Z0-9]\d{2})\b/)?.[1];
  const driver=raw.match(/\b(?:motorista|condutor|nome do motorista|nome do condutor)\s*[.:=-]*\s*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ '.-]{1,85}?)(?=\s*(?:[;,|/\n]|$|\b(?:carro|placa|km|hod[oô]metro|cpf|cnh|ve[ií]culo|valor|matr[ií]cula|posto|pedido|obs|frota|base|endereço)\b))/i)?.[1]?.trim();
  return {km:asKm(km),vehicle:plate?.replace(/[\s.-]/g,'')||'',driver:driver||''};
@@ -60,7 +60,7 @@ function parseTicket(text){
    const found=line.match(platePattern);if(found)plate=found[1]+found[2];
   }
  }
- const money=total||rowPaid;
+ const money=total&&rowPaid&&total!==rowPaid?'':total||rowPaid;
  return {km:labels.km,vehicle:plate,driver:labels.driver,ticketLiters:parseFloat(liters.replace(',','.'))>0?liters:'',
   paid:/^\d+,\d{2}$/.test(money)&&Number(money.replace(',','.'))>0?money:''};
 }
@@ -98,10 +98,10 @@ function compareFields(){
  for(const [a,b,label] of [['fiscalPlate','vehicle','Placa'],['fiscalDriver','driver','Condutor']]){
   const norm=v=>fold(v).replace(/[^A-Z0-9]/g,'');
   if(read(a)&&read(b)&&norm(read(a))!==norm(read(b)))warnings.push(label+' · DANFE '+read(a)+' / cadastro '+read(b));
-  if(ticketReading[b]&&norm(ticketReading[b])!==norm(read(b)))warnings.push(label+' no comprovante · '+ticketReading[b]+' (confira a foto)');
+  if(ticketReading[b]&&norm(ticketReading[b])!==norm(read(b)))warnings.push(label+' com leitura incerta no comprovante. Confira a foto.');
  }
  for(const [key,label] of [['km','Hodômetro'],['paid','Valor pago'],['ticketLiters','Litros']]){
-  if(ticketReading[key]&&Number(ticketReading[key].replace(',','.'))!==n(key))warnings.push(label+' lido no Ticket Log · '+ticketReading[key]+' (confira a foto)');
+  if(ticketReading[key]&&Math.abs(Number(ticketReading[key].replace(',','.'))-n(key))>(key==='ticketLiters'?.00501:.0001))warnings.push(label+' lido no Ticket Log · '+ticketReading[key]+' (confira a foto)');
  }
  $('differences').hidden=!warnings.length;
  $('differences').textContent=warnings.length?'Confira as diferenças\n'+warnings.join('\n'):'';
@@ -126,8 +126,12 @@ function applyFields(kind,data){
  const done=[];
  for(const [id,value] of Object.entries(data)){
   if(!Object.hasOwn(fields,id)||!value||changed.has(id))continue;
+  if(id==='km'&&kind==='photo'){
+   const previous=rows.find(row=>row.key!==cleanKey()&&row.vehicle&&row.vehicle.replace(/\W/g,'').toUpperCase()===$('vehicle').value.replace(/\W/g,'').toUpperCase()&&row.date<=($('date').value||'9999-12-31'));
+   if(previous&&Number(value)<Number(previous.km))continue;
+  }
   if((id==='driver'||id==='vehicle'||id==='key')&&$(id).value.trim())continue;
-  if(editing&&$(id).value.trim()&&id!=='km')continue;
+  if(editing&&$(id).value.trim())continue;
   $(id).value=value;
   $(id).dataset.source=kind;automatic[kind].add(id);done.push(id);
  }
@@ -138,7 +142,7 @@ function recognize(canvas,job,receipt){
  return new Promise((resolve,reject)=>{
   const signal=job.controller.signal;
   signal.throwIfAborted();
-  const worker=new Worker('ocr-worker.js?v=1.7.0');
+  const worker=new Worker('ocr-worker.js?v=1.7.1');
   const timer=setTimeout(()=>finish(null),60000);
   const abort=()=>finish(null);
   function finish(result){
@@ -166,10 +170,11 @@ async function readReceipt(file,job){
  const c=document.createElement('canvas');
  try{
   if(Math.min(image.width,image.height)<90)return {};
-  const ratio=Math.min(2,2100/Math.max(image.width,image.height));
+  const longSide=Math.max(image.width,image.height);
+  const ratio=longSide<1050?Math.min(2,1200/longSide):Math.min(1,2200/longSide);
   c.width=Math.round(image.width*ratio);c.height=Math.round(image.height*ratio);
   const ctx=c.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-  ctx.filter='grayscale(100%) contrast(125%)';ctx.drawImage(image,0,0,c.width,c.height);
+  ctx.drawImage(image,0,0,c.width,c.height);
  }finally{image.close()}
  const text=await recognize(c,job,true);
  return parseTicket(text);
@@ -223,7 +228,8 @@ async function runRead(kind,file){
   }else{
    ticketReading=data;
    applyFields(kind,data);
-   const result=[data.km&&data.km+' km',data.ticketLiters&&data.ticketLiters+' L',data.paid&&'R$ '+data.paid,data.vehicle,data.driver].filter(Boolean);
+   const result=[data.km&&data.km+' km',data.ticketLiters&&data.ticketLiters+' L',data.paid&&'R$ '+data.paid,
+    data.vehicle&&data.vehicle===$('vehicle').value.replace(/\W/g,'').toUpperCase()&&data.vehicle,data.driver].filter(Boolean);
    status.textContent=result.length?'Confira a leitura · '+result.join(' · '):'Texto não identificado. Use uma foto mais nítida ou preencha manualmente.';
   }
  }catch{
