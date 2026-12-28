@@ -49,6 +49,17 @@ function receiptKm(text){
   const km=asKm(m[1].replace(/O/g,'0').replace(/[IL]/g,'1'));
   if(km)candidates.add(km);
  }
+ // Marginal printing can cover "Km". Require the receipt's column headings
+ // and both decimal values on the next row before accepting a damaged label.
+ if(!candidates.size){
+  const lines=fold(text).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  for(let i=1;i<lines.length-1;i++){
+   if(!/\bL[I1]TR[O0]S\s+VAL[O0]R\b/.test(lines[i]))continue;
+   if(!/\d+[,.]\d{2,4}\s+\d+[,.]\d{2}\b/.test(lines[i+1]))continue;
+   const match=lines[i-1].match(/^[^A-Z0-9]{0,3}(?:AN|AM|KN|KM|RN|RM|M|K[NM]|[A-Z]M)\s*[:;]\s*(\d{4,7})$/);
+   if(match&&asKm(match[1]))candidates.add(asKm(match[1]));
+  }
+ }
  return candidates.size===1?[...candidates][0]:'';
 }
 function parseTicket(text){

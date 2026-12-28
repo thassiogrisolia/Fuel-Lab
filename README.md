@@ -1,4 +1,4 @@
-# Fuel Lab v1.7.2
+# Fuel Lab v1.7.3
 
 [Abastecimentos](https://thassiogrisolia.github.io/Fuel-Lab/) · Desenvolvido por Thassio Grisólia
 

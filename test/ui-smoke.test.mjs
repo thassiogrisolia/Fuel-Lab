@@ -104,6 +104,9 @@ try{
  assert.equal(await page.evaluate(()=>receiptKm('Km:45781')),'45781');
  assert.equal(await page.evaluate(()=>receiptKm('K M: 45.781')),'45781');
  assert.equal(await page.evaluate(()=>receiptKm('33,66 149,76')),'');
+ assert.equal(await page.evaluate(()=>receiptKm('an: 45217\nLitros Valor\nAbast. 26,51 124,60')),'45217');
+ assert.equal(await page.evaluate(()=>receiptKm('an: 45217')),'');
+ assert.equal(await page.evaluate(()=>receiptKm('AUT: 45217\nLitros Valor\nAbast. 26,51 124,60')),'');
  assert.ok(await page.locator('#dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await choose('#pickTicket','photo',{...pic,name:'galeria.png'});
  assert.equal(await page.locator('#ticketCamera').evaluate(el=>el.files.length),0);
