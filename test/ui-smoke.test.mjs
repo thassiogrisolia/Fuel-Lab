@@ -64,6 +64,7 @@ try{
  const pdf64=await page.evaluate(async key=>{
   const pdf=await PDFLib.PDFDocument.create();
   pdf.addPage().drawText('CHAVE DE ACESSO '+key.match(/.{4}/g).join(' ')+' DIESEL',{x:22,y:650,size:10});
+  pdf.addPage().drawText('DADOS ADICIONAIS\nPlaca: ABC-1D23; KM: 2.765; Motorista: ANA TESTE; Carro: Demo',{x:22,y:650,size:10});
   return pdf.saveAsBase64();
  },r.key);
  await choose('#pickDoc','doc',{name:'nota.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf64,'base64')});
@@ -71,10 +72,32 @@ try{
  assert.equal(await page.locator('#key').inputValue(),r.key);
  assert.equal(await page.locator('#fuel').inputValue(),'DIESEL');
  assert.ok(await page.locator('#existing').isVisible());
+ assert.equal(await page.locator('#fiscalKm').inputValue(),'2765');
+ assert.equal(await page.locator('#fiscalPlate').inputValue(),'ABC1D23');
+ assert.equal(await page.locator('#fiscalDriver').inputValue(),'ANA TESTE');
+ assert.equal(await page.locator('#km').inputValue(),'');
+ const receipt=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=950;canvas.height=840;
+  const c=canvas.getContext('2d');c.fillStyle='white';c.fillRect(0,0,950,840);
+  c.fillStyle='black';c.font='42px monospace';
+  ['TICKET LOG','COMPRA','Etanol','Km: 45217','         Litros    Valor','Abast.    26,51   124,60','Valor Total       124,60','ABC1D23'].forEach((line,i)=>c.fillText(line,75,90+82*i));
+  return canvas.toDataURL().split(',')[1];
+ });
+ await choose('#takeTicket','ticketCamera',{name:'test.png',mimeType:'image/png',buffer:Buffer.from(receipt,'base64')});
+ await page.waitForFunction(()=>document.getElementById('stopRead').hidden,null,{timeout:70000});
+ console.log('Synthetic OCR',await page.locator('#photoStatus').innerText());
+ assert.equal(await page.locator('#km').inputValue(),'45217');
+ assert.equal(await page.locator('#paid').inputValue(),'124,60');
+ assert.equal(await page.locator('#ticketLiters').inputValue(),'26,51');
+ assert.equal(await page.locator('#fiscalKm').inputValue(),'2765');
+ assert.match(await page.locator('#differences').innerText(),/Hodômetro/);
+ await page.locator('#km').fill('45218');
  const pic={name:'foto.png',mimeType:'image/png',buffer:Buffer.from(r.photo.split(',')[1],'base64')};
  await choose('#takeTicket','ticketCamera',pic);
  await wait(page,'#ticketThumb','visible');
  assert.equal(await page.locator('#ticketName').innerText(),'foto.png');
+ assert.equal(await page.locator('#km').inputValue(),'45218');
+ assert.equal(await page.locator('#paid').inputValue(),'');
  assert.ok(await page.locator('#dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await choose('#pickTicket','photo',{...pic,name:'galeria.png'});
  assert.equal(await page.locator('#ticketCamera').evaluate(el=>el.files.length),0);

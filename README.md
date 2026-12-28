@@ -1,4 +1,4 @@
-# Fuel Lab v1.6.1
+# Fuel Lab v1.7.0
 
 [Abastecimentos](https://thassiogrisolia.github.io/Fuel-Lab/) · Desenvolvido por Thassio Grisólia
 
@@ -20,9 +20,13 @@ Os anexos são divididos em partes imutáveis de até 240.000 caracteres, com ve
 
 ## DANFE e Ticket Log
 
-1. Em **Novo abastecimento**, clique em **Importar PDF** e selecione o DANFE. O Fuel Lab tenta preencher a chave e os dados disponíveis na primeira página. Confira os campos e complete o que faltar.
-2. Clique em **Tirar foto do comprovante** no celular ou em **Escolher imagem** para usar um arquivo JPG, PNG ou WebP. A prévia mostra a imagem selecionada.
+1. Em **Novo abastecimento**, clique em **Importar PDF** e selecione o DANFE. O Fuel Lab lê o texto de todas as páginas e procura a chave, a data, o posto, o produto, o volume, o preço, o total e os dados adicionais (placa, motorista e km). Confira os campos e complete o que faltar.
+2. Clique em **Tirar foto do comprovante** no celular ou em **Escolher imagem** para usar um arquivo JPG, PNG ou WebP. A prévia mostra a imagem selecionada. O reconhecimento de texto tenta ler o hodômetro, o volume e o valor pago. Placa e condutor lidos no comprovante aparecem para conferência quando disponíveis.
 3. Revise os dados e clique em **Salvar abastecimento**. Em **Revisar**, os anexos anteriores são mantidos se você não os substituir.
+
+A leitura de imagens usa Tesseract.js 6.0.1 e o modelo de português no próprio navegador. O código e o modelo são carregados pelo jsDelivr. Nenhum documento é enviado ao serviço de OCR. Fotos pouco nítidas ou um formato diferente podem exigir correção manual. Os dados do DANFE permanecem separados do comprovante. O hodômetro operacional vem do Ticket Log e pode ser corrigido. O campo Km no DANFE guarda a leitura fiscal, mesmo quando diverge.
+
+Em **Revisar**, **Reler anexos** permite preencher lacunas de registros antigos e conferir o hodômetro. A leitura não altera o histórico até salvar. Para digitar imediatamente, clique em **Parar leitura e preencher manualmente**.
 
 Se o PDF não tiver texto legível, digite a chave ou use **Ler código de barras da NF-e**. A leitura das barras é independente da foto do comprovante. A consulta na Fazenda continua opcional. Não é necessário acessar um gerador externo ou autorizar a leitura de pastas.
 
