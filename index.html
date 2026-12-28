@@ -11,21 +11,17 @@
 #sheet img{height:auto;object-fit:contain;max-height:70dvh}
 #sheet.enlarged>*{width:200%;max-height:none}
 #authPanel{padding:12px 0;border-bottom:1px solid #ffffff1c}#authPanel .row{justify-content:flex-start}#authStatus{display:block;color:#ffbd89;font-weight:600}#accountName{display:block;overflow-wrap:anywhere;max-width:100%}#authPanel button{white-space:normal}#migration{justify-content:flex-start;margin:12px 0}#emptyHint{max-width:55ch;margin:0 auto 16px}@media(max-width:740px){#authPanel{align-items:flex-start}#authPanel .row{width:100%}#authPanel button{flex:1 1 auto}#migration button{flex:1 1 100%}}
-#danfeDialog{width:min(485px,96%)}#danfeDialog h2{margin:0}
-#danfeDialog p{font-size:14px;margin:10px 0}
-#danfeDialog small{display:block;line-height:1.45}
-#danfeDialog ol{padding-left:22px;font-size:14px}
-#danfeDialog li{margin:6px 0}
-#openDanfe{display:block;text-align:center;padding:10px;border:1px solid #ffb27666;border-radius:10px}
-#folderControls{border-top:1px solid #ffffff20;margin-top:12px;padding-top:4px}
-#capture #folderControls button{padding:7px 10px}
-#watchState{margin:12px 0;color:#ffcc98;overflow-wrap:anywhere}
-#danfeKey{font:14px/1.5 monospace;resize:none;overflow-wrap:anywhere}
-#copyState{color:#ffcc98;flex:1 1 150px}
-#attachDanfe{width:100%}#copyDanfe{font-size:13px}
+.attachments{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 8px}
+.attachments section{padding:14px;background:#101722;display:flex;flex-direction:column;gap:9px;border-radius:14px}
+.attachments strong{font-size:14px}.attachments button{font-size:14px;min-height:44px;width:100%}
+.attachments small{overflow-wrap:anywhere}
+#ticketThumb{width:100%;height:110px;object-fit:contain;border-radius:8px;background:#080b10}
+#hint{display:block;margin-bottom:8px}
+#bars summary{padding:8px 0;cursor:pointer;color:#b6c0d2;font-size:13px}
+@media(max-width:560px){.attachments{grid-template-columns:1fr;gap:8px}.attachments section{padding:12px}.attachments button{padding:9px}}
 #capture .fiscalActions{gap:8px}#capture .fiscalActions button{flex:auto;min-height:44px}
 </style></head><body><main>
-<header><div class="brand"><img src="icon.svg" width="44" alt=""><strong>FUEL <em>LAB</em></strong><small>v1.6.0</small></div><a href="../AEON-Lab/">← ÆON LAB</a></header>
+<header><div class="brand"><img src="icon.svg" width="44" alt=""><strong>FUEL <em>LAB</em></strong><small>v1.6.1</small></div><a href="../AEON-Lab/">← ÆON LAB</a></header>
 <div id="authPanel" class="bar"><div><small role="status" id="authStatus">Restaurando sessão…</small><small id="accountName"></small></div><div class="row"><button id="googleLogin" class="primary" disabled hidden>Entrar com Google</button><button id="syncNow" disabled>Sincronizar agora</button><button id="logout" hidden>Sair</button></div></div>
 <div class="bar"><div><h1>Abastecimentos</h1><small id="count">Histórico privado</small></div><button class="primary" id="add" disabled>＋ Novo abastecimento</button></div>
 <div class="cards"><article><small>Total pago</small><b id="total">—</b></article><article><small>Volume fiscal</small><b id="volume">—</b></article><article><small>Última leitura</small><b id="last">—</b></article></div>
@@ -34,27 +30,36 @@
 <section><div id="empty"><img src="icon.svg" alt=""><h2>Histórico de abastecimentos</h2><p class="muted" id="emptyHint">Entre com Google para acessar seu histórico privado.</p><button id="first" disabled>Importar histórico</button></div><div id="detail"></div></section></div>
 <footer><div>Desenvolvido por Thassio Grisólia<br>Histórico privado na nuvem. Mantenha um backup protegido dos documentos.</div><div class="row"><button id="restore" disabled>Importar HTML ou JSON</button><button id="backup" disabled>Baixar backup</button></div></footer><div class="row" id="migration"><button id="migrate" hidden disabled>Migrar registros deste navegador</button><button id="localBackup" hidden>Baixar backup local antigo</button></div><input hidden id="file" type="file" accept=".json,.html,.htm">
 <dialog id="dlg"><form id="form"><div class="row"><h2 id="title">Novo abastecimento</h2><button type="button" id="close" aria-label="Fechar">✕</button></div>
-<div id="capture"><strong>Leitura da NF-e</strong><div class="row"><button type="button" id="camera">Ler com a câmera</button><button type="button" id="pic">Escolher foto</button><input hidden id="scanPhoto" type="file" accept="image/*"></div><div id="cameraBox" hidden><video id="live" muted playsinline autoplay></video></div><small>Enquadre o código de barras inteiro, de preferência na horizontal. A foto serve apenas para ler a chave.</small><label>Chave da NF-e · 44 dígitos<input id="key" required inputmode="numeric" maxlength="80" autocomplete="off" placeholder="Leia o código ou cole a chave"></label><small role="status" id="scanStatus"></small><div class="row fiscalActions"><button class="primary" type="button" id="makeDanfe" disabled>Gerar DANFE em PDF ↗</button><button type="button" id="lookup" disabled>Consultar na Fazenda ↗</button><button type="button" id="existing" hidden>Abrir registro</button></div><small>O Fuel Lab copia a chave. No DANFEOnline, cole e selecione Enviar. Depois, escolha DANFE para ver o PDF completo.</small>
-<div id="folderControls" hidden>
- <div class="row"><button type="button" id="chooseFolder">Ativar anexo automático</button><button type="button" id="forgetFolder" hidden>Desativar</button></div>
- <small id="folderInfo" role="status">Antes de gerar, escolha uma pasta só para DANFEs. Salve o PDF nela para anexar pela chave. Acesso de leitura nesta aba.</small>
-</div></div>
-<div class="form"><label class="full">DANFE em PDF · leitura automática quando houver texto<input type="file" accept="application/pdf" id="doc"></label><label class="full">Comprovante Ticket Log em imagem<input type="file" accept="image/jpeg,image/png,image/webp" id="photo"></label><small id="hint" class="full">Confira os dados da nota e preencha os valores do comprovante.</small></div>
+<div class="attachments">
+ <section aria-label="Nota fiscal">
+  <strong>1. DANFE</strong>
+  <button id="pickDoc" type="button" class="primary">Importar PDF</button>
+  <input type="file" id="doc" hidden accept="application/pdf,.pdf">
+  <small id="docName" role="status">Selecione o PDF da nota fiscal.</small>
+ </section>
+ <section aria-label="Comprovante Ticket Log">
+  <strong>2. Comprovante Ticket Log</strong>
+  <button id="takeTicket" type="button" class="primary">Tirar foto do comprovante</button>
+  <input type="file" id="ticketCamera" hidden accept="image/*" capture="environment">
+  <button id="pickTicket" type="button">Escolher imagem</button>
+  <input type="file" id="photo" hidden accept="image/jpeg,image/png,image/webp">
+  <img id="ticketThumb" hidden alt="Prévia do comprovante Ticket Log">
+  <small id="ticketName" role="status" hidden></small>
+ </section>
+</div>
+<small id="hint" role="status"></small>
+<div id="capture">
+ <label>Chave da NF-e · 44 dígitos<input id="key" required inputmode="numeric" maxlength="80" autocomplete="off" placeholder="Lida do PDF ou preenchida manualmente"></label>
+ <small role="status" id="scanStatus"></small>
+ <div class="row fiscalActions"><button type="button" id="existing" hidden>Abrir registro</button><button type="button" id="lookup" disabled>Consultar na Fazenda ↗</button></div>
+ <details id="bars"><summary>Ler código de barras da NF-e (opcional)</summary>
+  <div class="row"><button type="button" id="camera">Ler com a câmera</button><button type="button" id="pic">Escolher foto das barras</button><input hidden id="scanPhoto" type="file" accept="image/*"></div>
+  <div id="cameraBox" hidden><video id="live" muted playsinline autoplay></video></div>
+  <small>Enquadre as barras da nota na horizontal. Esta foto serve apenas para ler a chave.</small>
+ </details>
+</div>
 <div class="form" id="fields"></div><label>Observações e justificativa de divergências<textarea id="note" maxlength="450"></textarea></label><p id="err" role="alert" class="notice" hidden></p><button id="save" class="primary">Salvar abastecimento</button></form></dialog>
-<dialog id="danfeDialog" aria-labelledby="danfeTitle">
- <div class="row"><h2 id="danfeTitle">Gerar DANFE em PDF</h2><button type="button" id="closeDanfe" aria-label="Fechar gerador">✕</button></div>
- <label>Chave da NF-e<textarea id="danfeKey" rows="2" spellcheck="false" readonly></textarea></label>
- <div class="row"><small id="copyState" role="status"></small><button type="button" id="copyDanfe">Copiar chave</button></div>
- <ol>
-  <li>Cole a chave no DANFEOnline, clique em <strong>Enviar</strong> e resolva o CAPTCHA.</li>
-  <li>Se o navegador pedir um certificado e você quiser continuar sem ele, clique em <strong>Cancelar</strong>. Algumas notas exigem certificado.</li>
-  <li>Quando aparecer, clique em <strong>DANFE</strong> para ver o PDF completo e use <strong>Baixar</strong> no canto superior direito.</li>
- </ol>
- <a id="openDanfe" href="https://www.danfeonline.com.br/" target="_blank" rel="noopener noreferrer">Abrir DANFEOnline ↗</a>
- <div id="danfeImport"><small role="status" id="watchState"></small><button type="button" id="attachDanfe" class="primary">Anexar PDF manualmente</button></div>
- <p id="danfeHistory">Para atualizar o anexo desta nota, use <strong>Revisar</strong> no histórico.</p>
-</dialog>
 <dialog id="summary" aria-labelledby="sumTitle"><div class="row"><h2 id="sumTitle">Resumo do abastecimento</h2><button type="button" id="closeSum" aria-label="Fechar resumo">✕</button></div><div id="summaryBody"></div><div class="bar"><button id="makePDF" class="primary">Gerar PDF do resumo</button><a hidden id="savePDF">Baixar resumo em PDF</a></div><small id="sumStatus" role="status"></small></dialog><dialog id="viewer" aria-labelledby="attachmentTitle">
 <div class="row"><h2 id="attachmentTitle"></h2><div class="row"><button class="primary" id="saveOriginal">Baixar</button><button id="dismissViewer" aria-label="Fechar visualização" autofocus>✕</button></div></div>
 <div class="row"><button id="zoomFile">Ampliar</button><button id="prevFile" aria-label="Página anterior">←</button><small role="status" id="pageInfo"></small><button id="nextFile" aria-label="Próxima página">→</button></div>
-<div id="sheet" tabindex="0"></div></dialog></main><script src="vendor/pdf-lib.min.js"></script><script src="app.js?v=1.6.0"></script><script src="scanner.js?v=1.6.0"></script></body></html>
+<div id="sheet" tabindex="0"></div></dialog></main><script src="vendor/pdf-lib.min.js"></script><script src="app.js?v=1.6.1"></script><script src="scanner.js?v=1.6.1"></script></body></html>

@@ -47,9 +47,8 @@ async function readLegacy(){
  try{return await new Promise((ok,no)=>{const t=local.transaction('fuel','readonly'),q=t.objectStore('fuel').getAll();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);t.onabort=()=>no(t.error)})}finally{local.close()}
 }
 function accountChanged(user){
- if(typeof resetDanfeFolder==='function')resetDanfeFolder();
  authReady=true;epoch++;const e=epoch;unsubscribe?.();unsubscribe=null;
- for(const k of ['danfeDialog','dlg','summary','viewer'])if($(k).open)$(k).close();
+ for(const k of ['dlg','summary','viewer'])if($(k).open)$(k).close();
  activeUid=user?.uid||'';connected=false;busy=false;selected=editing=null;showRows([]);
  $('accountName').textContent=user?.email||'';
  state(user?'Conectando ao histórico privado…':'Entre com Google para sincronizar');
@@ -84,7 +83,6 @@ function render(){
  let t=element('table','',d);for(const [i,a] of [['Campo','DANFE','Ticket Log'],['Volume',num(r.liters)+' L',num(r.ticketLiters)+' L'],['Total',money(r.amount),money(r.paid)],['Km',r.fiscalKm?num(r.fiscalKm):'—',num(r.km)]].entries()){let tr=element('tr','',t);a.forEach(x=>element(i?'td':'th',x,tr))}
  element('small',r.key.match(/.{4}/g).join(' '),d);
  let bar=element('div','',d);bar.className='bar';for(let [k,label] of [['doc','DANFE'],['photo','Ticket Log'],['portal','Consulta oficial']])if(r._files?.[k])action(bar,label,async e=>{const btn=e.currentTarget,uid=activeUid;btn.disabled=true;try{const value=await cloud.attachment(uid,r,k);if(uid===activeUid)await previewAttachment(value,label,nf(r))}catch(err){msg(cloudError(err))}finally{btn.disabled=false}});
- action(bar,'Gerar DANFE em PDF',()=>showDanfe(r.key));
  action(bar,'Consultar na Fazenda ↗',()=>consult(r.key));let actions=element('div','',d);actions.className='documentActions';action(actions,'Ver resumo',()=>showSummary(r));
  action(actions,'PDF · DANFE + Ticket Log',async e=>{let b=e.currentTarget;b.disabled=true;try{const uid=activeUid,full=await cloud.hydrate(uid,r);if(uid!==activeUid)return;await exportPDF(full);msg('PDF com DANFE e comprovante gerado.')}catch{msg('Verifique se o DANFE abre sem senha e se a imagem é válida.')}finally{b.disabled=false}}).className='primary'
 }
@@ -126,7 +124,7 @@ $('backup').onclick=async()=>{
 };
 $('search').oninput=render;
 
-async function openForm(r){if(!connected||busy)return;const uid=activeUid,e=epoch;if(r){setBusy(true);try{r=await cloud.hydrate(uid,r)}catch(err){msg(cloudError(err));return}finally{if(e===epoch)setBusy(false)}}if(e!==epoch||!connected)return;stopCamera();editing=r;detected='';revision++;$('form').reset();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'Revise a leitura da NF-e e informe os dados da Ticket Log.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
+async function openForm(r){if(!connected||busy)return;const uid=activeUid,e=epoch;if(r){setBusy(true);try{r=await cloud.hydrate(uid,r)}catch(err){msg(cloudError(err));return}finally{if(e===epoch)setBusy(false)}}if(e!==epoch||!connected)return;stopCamera();editing=r;detected='';revision++;$('form').reset();resetAttachments();$('err').hidden=true;$('save').disabled=false;$('title').textContent=r?'Revisar '+id(r):'Novo abastecimento';$('hint').textContent=r?'Os anexos serão mantidos, salvo se você escolher outros.':'O Fuel Lab preenche os dados que conseguir ler do PDF. Confira os campos antes de salvar.';for(let k of Object.keys(fields))$(k).value=r?.[k]??(['driver','vehicle'].includes(k)?rows[0]?.[k]||'':'');$('note').value=r?.note||'';$('key').readOnly=!!r;$('dlg').showModal();$('dlg').scrollTop=0;inspectKey()}
 $('add').onclick=()=>openForm(null);$('close').onclick=()=>$('dlg').close();
 function parse(text){let find=re=>text.match(re)?.[1]?.trim()||'',m=text.match(/([\d.,]+)\s*(?:L|LT)\s+([\d.,]+)\s+[\d.,]+\s+([\d.,]+)/i);return {key:find(/(?:^|\D)((?:\d\s*){44})(?!\d)/).replace(/\s/g,''),station:find(/IDENTIFICAÇÃO DO EMITENTE (.+?) (?:Av\b|Rua\b|Rod\b|ALAMEDA\b)/i),fuel:find(/\b(ETANOL|GASOLINA|DIESEL)\b/i),date:find(/(\d{2}\/\d{2}\/\d{4})/).split('/').reverse().join('-'),liters:m?.[1],price:m?.[2],amount:m?.[3]}}
 async function readDanfe(file){
@@ -139,10 +137,43 @@ async function readDanfe(file){
   return parse(text);
  }finally{await task.destroy()}
 }
-function fillDanfe(a){
- if(!editing)for(const [k,v] of Object.entries(a))if(v&&(k==='key'||!$(k).value.trim()))$(k).value=v;
+let ticketURL='';
+function resetAttachments(){
+ $('bars').open=false;
+ $('docName').textContent=editing?'PDF atual mantido até a substituição.':'Selecione o PDF da nota fiscal.';
+ showTicket(null);
 }
-$('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;if(!f)return;$('hint').textContent='Lendo o DANFE…';
+function showTicket(file){
+ if(ticketURL)URL.revokeObjectURL(ticketURL);
+ ticketURL='';
+ const preview=$('ticketThumb'),status=$('ticketName');
+ preview.hidden=true;preview.removeAttribute('src');
+ status.hidden=!file&&!editing;
+ status.textContent=file?file.name:editing?'Comprovante atual mantido até a substituição.':'';
+ if(!file)return;
+ if(!/^image\/(jpeg|png|webp)$/.test(file.type)){
+  status.textContent='Escolha um comprovante em JPG, PNG ou WebP.';
+  return;
+ }
+ ticketURL=URL.createObjectURL(file);
+ preview.src=ticketURL;preview.hidden=false;
+}
+$('dlg').addEventListener('close',()=>{
+ if($('dlg').open)return;
+ revision++;showTicket(null);
+ for(const id of ['doc','photo','ticketCamera'])$(id).value='';
+});
+for(const [button,input] of [['pickDoc','doc'],['takeTicket','ticketCamera'],['pickTicket','photo']]){
+ $(button).onclick=()=>{stopCamera();$(input).click()};
+}
+for(const [input,other] of [['ticketCamera','photo'],['photo','ticketCamera']]){
+ $(input).onchange=()=>{
+  const file=$(input).files[0];
+  if(file)$(other).value='';
+  showTicket(file||$(other).files[0]);
+ };
+}
+$('doc').onchange=async e=>{let f=e.target.files[0],rev=++revision;detected='';$('save').disabled=!!f;$('docName').textContent=f?.name||(editing?'PDF atual mantido.':'Selecione o PDF da nota fiscal.');if(!f){$('hint').textContent='';inspectKey();return}$('hint').textContent='Lendo o DANFE…';
  try{const a=await readDanfe(f);if(rev!==revision)return;if(!keyOK(a.key))throw Error();detected=a.key;
  if(editing&&editing.key!==detected){$('hint').textContent='O DANFE pertence a outra nota. Selecione o documento correto.';return}
  if(!editing&&$('key').value.trim()&&cleanKey()!==detected){$('hint').textContent='A chave lida difere do DANFE. Confira o arquivo e a chave antes de salvar.';inspectKey();return}
@@ -153,7 +184,10 @@ $('form').onsubmit=async e=>{e.preventDefault();if($('save').disabled||busy||!co
  try{let r={...editing,seq:editing?.seq||1,note:$('note').value.trim()};
  for(let k of Object.keys(fields)){let v=$(k).value.trim();r[k]=!numbers.includes(k)?v:!v?null:Number(/km/i.test(k)?v.replace(/\./g,''):v.includes(',')?v.replace(/\./g,'').replace(',','.'):v)}
  r.key=cleanKey();if(detected&&detected!==r.key)throw Error('A chave difere do DANFE.');if(!editing&&rows.some(x=>x.key===r.key))throw Error('Esta NF-e já está no histórico.');
- for(let k of ['doc','photo'])if($(k).files.length)r[k]=await fileData($(k).files[0]);check(r);let warnings=issues(r);if(warnings.length&&!r.note)throw Error(warnings.join(' ')+' Informe a justificativa.');
+ const doc=$('doc').files[0],ticket=$('ticketCamera').files[0]||$('photo').files[0];
+ if(doc)r.doc=await fileData(doc);
+ if(ticket)r.photo=await fileData(ticket);
+ check(r);let warnings=issues(r);if(warnings.length&&!r.note)throw Error(warnings.join(' ')+' Informe a justificativa.');
  const saved=await cloud.save(uid,r,editing?'edit':'new');if(eid!==epoch)return;selected=r.key;$('search').value='';$('dlg').close();try{await refresh()}catch(err){msg('Abastecimento confirmado na nuvem; atualize o histórico.');return}msg('#'+String(saved.seq).padStart(4,'0')+' salvo na nuvem.')
  }catch(err){$('err').hidden=false;$('err').textContent=cloudError(err)}finally{if(eid===epoch){$('save').disabled=false;setBusy(false)}}};
 async function exportPDF(r){

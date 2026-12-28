@@ -5,7 +5,7 @@ function cleanKey(){return $('key').value.replace(/[\s.-]/g,'')}
 function scanMessage(v){$('scanStatus').textContent=v}
 function inspectKey(){
  let k=cleanKey(),ok=keyOK(k),dup=ok&&!editing&&rows.find(x=>x.key===k);
- $('makeDanfe').disabled=!ok;$('lookup').disabled=!ok;$('existing').hidden=!dup;
+ $('lookup').disabled=!ok;$('existing').hidden=!dup;
  if(dup)$('existing').onclick=()=>{$('dlg').close();$('search').value='';selected=dup.key;render()};
  scanMessage(!k?'':!ok?(k.length===44?'Chave inválida. Confira o modelo 55 e o dígito verificador.':k.length+' de 44 dígitos'):detected&&detected!==k?'Chave diferente do DANFE selecionado.':dup?'NF-e já cadastrada em '+id(dup)+'.':'Chave verificada localmente · NF-e '+Number(k.slice(25,34)))
 }
@@ -19,147 +19,7 @@ function consult(k){
 }
 $('lookup').onclick=()=>consult(cleanKey());
 
-// The external site only receives the key when the user pastes it.
-let copyAttempt=0,danfeFolder=null,watch=null;
-const folderHelp=$('folderInfo').textContent;
-$('folderControls').hidden=typeof window.showDirectoryPicker!=='function';
-function stopDanfeWatch(){
- if(watch)clearTimeout(watch.timer);
- watch=null;
-}
-function resetDanfeFolder(){
- stopDanfeWatch();danfeFolder=null;
- $('forgetFolder').hidden=true;
- $('chooseFolder').textContent='Ativar anexo automático';
- $('folderInfo').textContent=folderHelp;
-}
-$('forgetFolder').onclick=resetDanfeFolder;
-$('chooseFolder').onclick=async()=>{
- const sessionEpoch=epoch;
- try{
-  const dir=await window.showDirectoryPicker({id:'fuel-danfe',startIn:'downloads',mode:'read'});
-  if(sessionEpoch!==epoch||!$('dlg').open)return;
-  danfeFolder=dir;
-  $('chooseFolder').textContent='Trocar pasta';
-  $('forgetFolder').hidden=false;
-  $('folderInfo').textContent='Anexo automático ativo. Salve o DANFE em “'+dir.name+'” e volte a esta aba.';
- }catch(error){
-  if(sessionEpoch===epoch&&error.name!=='AbortError')$('folderInfo').textContent='Não foi possível abrir a pasta. Escolha uma subpasta para DANFEs ou anexe manualmente.';
- }
-};
-async function copyDanfeKey(){
- const input=$('danfeKey'),key=input.value,attempt=++copyAttempt;
- if(!keyOK(key)||!$('danfeDialog').open)return false;
- $('copyState').textContent='Copiando chave…';
- try{
-  await navigator.clipboard.writeText(key);
-  if(attempt!==copyAttempt||!$('danfeDialog').open)return false;
-  $('copyState').textContent='Chave copiada.';
-  return true;
- }catch{
-  if(attempt!==copyAttempt||!$('danfeDialog').open)return false;
-  input.focus();input.select();
-  $('copyState').textContent='Copie os 44 dígitos acima e abra o DANFEOnline abaixo.';
-  return false;
- }
-}
-function isCurrent(w){
- return watch===w&&w.epoch===epoch&&w.rev===revision&&$('dlg').open&&$('danfeDialog').open&&cleanKey()===w.key;
-}
-function watchMessage(w,msg){
- if(isCurrent(w))$('watchState').textContent=msg;
-}
-async function scanDownloads(w){
- if(!isCurrent(w)||w.running)return;
- clearTimeout(w.timer);
- if(Date.now()>=w.until){
-  watchMessage(w,'O prazo de 15 minutos terminou. Anexe o PDF manualmente.');stopDanfeWatch();return;
- }
- w.running=true;
- try{
-  for await(const entry of w.dir.values()){
-   if(!isCurrent(w))return;
-   if(entry.kind!=='file'||!entry.name.toLowerCase().endsWith('.pdf'))continue;
-   let file;
-   try{file=await entry.getFile()}catch(error){if(error.name==='NotFoundError')continue;throw error}
-   if(!isCurrent(w))return;
-   if(file.lastModified<w.since||!file.size)continue;
-   const stamp=file.size+'-'+file.lastModified;
-   if(w.seen.get(file.name)===stamp)continue;
-   if(file.size>14999980){
-    watchMessage(w,'Um PDF excede o limite de 15 MB. Aguardando outro arquivo.');continue;
-   }
-   try{
-    // Snapshot the bytes so the file saved later is exactly the one verified here.
-    const pdf=new File([await file.arrayBuffer()],file.name,{type:'application/pdf'});
-    if(!isCurrent(w))return;
-    const fields=await readDanfe(pdf);
-    if(!isCurrent(w))return;
-    w.seen.set(file.name,stamp);
-    if(fields.key!==w.key){
-     watchMessage(w,fields.key?'O último PDF tem outra chave. Aguardando o DANFE correto.':'Não foi possível conferir a chave. Aguardando outro PDF.');
-     continue;
-    }
-    const data=await fileData(pdf);
-    if(!isCurrent(w)||Date.now()>=w.until)return;
-    if(!data.startsWith('data:application/pdf;base64,JVBER'))throw Error('PDF');
-    const transfer=new DataTransfer();transfer.items.add(pdf);
-    $('doc').files=transfer.files;
-    revision++;detected=fields.key;fillDanfe(fields);
-    stopDanfeWatch();$('danfeDialog').close();
-    $('hint').textContent='DANFE anexado automaticamente. Chave conferida. Revise os dados e salve o abastecimento.';
-    inspectKey();
-    await previewAttachment(data,'DANFE',Number(fields.key.slice(25,34)));
-    return;
-   }catch{
-    w.seen.set(file.name,stamp);
-    watchMessage(w,'Não foi possível ler o PDF. Tente anexar manualmente ou salve outro arquivo.');
-   }
-  }
- }catch{
-  if(isCurrent(w)){
-   watchMessage(w,'Sem acesso à pasta. Anexe o PDF manualmente ou selecione a pasta novamente.');
-   stopDanfeWatch();
-  }
- }finally{
-  w.running=false;
-  if(isCurrent(w))w.timer=setTimeout(()=>scanDownloads(w),document.hidden?5000:2000);
- }
-}
-function checkDanfeOnReturn(){
- if(watch&&!document.hidden)scanDownloads(watch);
-}
-document.addEventListener('visibilitychange',checkDanfeOnReturn);
-window.addEventListener('focus',checkDanfeOnReturn);
-async function showDanfe(key){
- if(!keyOK(key)||$('danfeDialog').open)return;
- if($('dlg').open&&$('save').disabled){scanMessage('Aguarde a leitura do documento antes de gerar outro DANFE.');return}
- stopCamera();stopDanfeWatch();
- const form=$('dlg').open;
- $('danfeKey').value=key;
- $('danfeImport').hidden=!form;
- $('danfeHistory').hidden=form;
- $('danfeDialog').showModal();$('danfeDialog').scrollTop=0;
- $('watchState').textContent='Depois de baixar o PDF, volte a esta aba para anexá-lo.';
- if(form&&danfeFolder){
-  const since=Date.now();
-  watch={dir:danfeFolder,key,epoch,rev:revision,since,until:since+900000,seen:new Map()};
-  watchMessage(watch,'Aguardando o PDF em “'+danfeFolder.name+'”. Salve nessa pasta e volte a esta aba.');
-  scanDownloads(watch);
- }
- if(await copyDanfeKey())$('openDanfe').click();
-}
-$('makeDanfe').onclick=()=>showDanfe(cleanKey());
-$('copyDanfe').onclick=copyDanfeKey;
-$('closeDanfe').onclick=()=>$('danfeDialog').close();
-$('danfeDialog').onclose=()=>{
- if($('danfeDialog').open)return;
- stopDanfeWatch();copyAttempt++;$('danfeKey').value='';$('copyState').textContent='';
-};
-$('attachDanfe').onclick=()=>{
- stopDanfeWatch();$('danfeDialog').close();
- if($('dlg').open)$('doc').click();
-};
+$('bars').ontoggle=()=>{if(!$('bars').open)stopCamera()};
 // Decode 22 digit pairs in Code 128 C, checking both bar-code and fiscal check digits.
 function readRuns(r){
  function error(i,p){

@@ -44,7 +44,13 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.locator('#detail').getByText('Consultar na Fazenda ↗',{exact:true}).click();
  assert.equal(await p.evaluate(()=>window.destination),'https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g%3D');
  async function pdf(n,selector='PDF · DANFE + Ticket Log'){let [dl]=await Promise.all([p.waitForEvent('download'),p.getByText(selector,{exact:true}).click()]);let data=fs.readFileSync(await dl.path()).toString('base64');assert.equal(await p.evaluate(async s=>(await PDFLib.PDFDocument.load(s)).getPageCount(),data),n)}
- await pdf(2);await p.getByText('Ver resumo').click();assert.match(await p.innerText('#summaryBody'),/Teste de resumo/);assert(!await p.isVisible('#savePDF'));await p.click('#makePDF');await pdf(1,'Baixar resumo em PDF');await p.click('#closeSum');await p.getByRole('button',{name:'Revisar',exact:true}).click();await p.fill('#note','');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});await pdf(2);
+ await pdf(2);await p.getByText('Ver resumo').click();assert.match(await p.innerText('#summaryBody'),/Teste de resumo/);assert(!await p.isVisible('#savePDF'));await p.click('#makePDF');await pdf(1,'Baixar resumo em PDF');await p.click('#closeSum');await p.getByRole('button',{name:'Revisar',exact:true}).click();await p.fill('#note','');
+ const receipt=await p.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=90;canvas.height=130;return canvas.toDataURL('image/jpeg')});
+ await p.setInputFiles('#ticketCamera',{name:'ticket.jpg',mimeType:'image/jpeg',buffer:Buffer.from(receipt.split(',')[1],'base64')});
+ await p.waitForSelector('#ticketThumb');await p.click('#save');await p.waitForSelector('#dlg',{state:'hidden'});
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('test-docs'))[0].photo),receipt);
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('test-docs'))[0].doc),record.doc);
+ await pdf(2);
  await p.click('#add');await p.setInputFiles('#doc',{name:'teste.pdf',mimeType:'application/pdf',buffer:Buffer.from(record.doc.split(',')[1],'base64')});await p.waitForSelector('#save:enabled');await p.click('#close');
  await p.click('#add');
  const png=await p.evaluate(k=>{
@@ -55,9 +61,10 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{window.fake=cv.captureStream(12);setTimeout(()=>ctx.fillRect(0,0,1,1),110);return window.fake}});
   return cv.toDataURL().split(',')[1]
  },record.key);
+ await p.click('#bars summary');
  await p.setInputFiles('#scanPhoto',{name:'nota.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
- await p.waitForSelector('#existing');assert.equal(await p.inputValue('#key'),record.key);assert(await p.isEnabled('#lookup'));assert(await p.isEnabled('#makeDanfe'));
- await p.fill('#key','123');assert(!await p.isEnabled('#lookup'));assert(!await p.isEnabled('#makeDanfe'));await p.click('#camera');await p.waitForSelector('#existing');assert.equal(await p.inputValue('#key'),record.key);assert(await p.evaluate(()=>window.fake.getTracks()[0].readyState==='ended'));
+ await p.waitForSelector('#existing');assert.equal(await p.inputValue('#key'),record.key);assert(await p.isEnabled('#lookup'));
+ await p.fill('#key','123');assert(!await p.isEnabled('#lookup'));await p.click('#camera');await p.waitForSelector('#existing');assert.equal(await p.inputValue('#key'),record.key);assert(await p.evaluate(()=>window.fake.getTracks()[0].readyState==='ended'));
  await p.click('#existing');await p.waitForSelector('#dlg',{state:'hidden'});console.log('OK: PDF 2 + 1, duplicate, import, reload, camera simulation, photo, mobile, edit');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
